@@ -455,6 +455,14 @@ int main(int argc, char** argv) {
     std::string fontLog;
     h.ui.fonts = assets::loadFonts(io.Fonts, assetDir, h.ui.t.textGamma, fontLog);
     h.check(h.ui.fonts.regular && h.ui.fonts.semibold && h.ui.fonts.mono, "Schriften geladen (FreeType)");
+    h.check(h.ui.fonts.display && h.ui.fonts.displayBold && fontLog.find("Rajdhani") == std::string::npos, "Display-Schrift geladen (Rajdhani), kein Fallback");
+    h.check(h.ui.font(ui::Font::Caps) == h.ui.fonts.display && h.ui.font(ui::Font::Display) == h.ui.fonts.display && h.ui.font(ui::Font::DisplayLarge) == h.ui.fonts.displayBold, "Kartenköpfe und Titel nutzen die Display-Schrift");
+    h.check(h.ui.font(ui::Font::Body) == h.ui.fonts.regular && h.ui.font(ui::Font::Mono) == h.ui.fonts.mono, "Fließtext bleibt Inter, Zahlen bleiben JetBrains Mono");
+    h.check(h.ui.fontSize(ui::Font::Display) == 15.0f && h.ui.fontSize(ui::Font::DisplayLarge) == 22.0f && h.ui.fontSize(ui::Font::Caps) == 12.0f, "Display-Größen 15 / 22 px, Kartenköpfe 12 px");
+    {
+        const float tight = h.ui.fonts.display->CalcTextSizeA(15.0f, FLT_MAX, 0.0f, "NEXUS").x;
+        h.check(h.ui.measure(ui::Font::Display, "NEXUS").x > tight, "Display-Schrift ist gesperrt gesetzt");
+    }
     h.applyScale(1.0f, 1600, 1000);
 
     // Konfiguration: Migration, Schema-Prüfung, defekte Dateien.

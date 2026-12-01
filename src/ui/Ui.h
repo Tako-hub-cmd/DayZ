@@ -18,7 +18,7 @@ using core::S;
 using core::tr;
 
 enum class Ease { OutCubic, OutBack, InOutQuint };
-enum class Font { Body, Small, Title, Mono, MonoSmall, Caps };
+enum class Font { Body, Small, Title, Mono, MonoSmall, Caps, Display, DisplayLarge };
 enum class Align { Left, Center, Right };
 
 struct Hit {
@@ -148,6 +148,7 @@ public:
 
     // Text
     ImFont* font(Font f) const;
+    float tracking(Font f) const;  // Sperrung in Pixeln; 0 = normal gesetzt
     float fontSize(Font f) const;
     ImVec2 measure(Font f, const char* begin, const char* end = nullptr) const;
     void text(ImVec2 pos, ImU32 color, Font f, const char* begin, const char* end = nullptr);

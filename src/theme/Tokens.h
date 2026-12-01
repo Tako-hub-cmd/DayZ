@@ -43,8 +43,8 @@ struct Tokens {
 
     float fontBody = 13;
     float fontSmall = 11;
-    float fontCaps = 10;
-    float capsTracking = 0.06f;  // em
+    float fontCaps = 12;         // Kartenköpfe in der Display-Schrift
+    float capsTracking = 0.10f;  // em
     float textGamma = 1.45f;     // Deckungskorrektur der Glyphen für helle Schrift auf dunklem Grund
 
     float animFast = 140;  // ms
