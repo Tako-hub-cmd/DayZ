@@ -335,9 +335,14 @@ struct Harness {
         time += 1.0 / 60.0;
         ImGui::NewFrame();
         ui.beginFrame(io.DeltaTime, time);
-        ui.dl = ImGui::GetForegroundDrawList();
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("##paint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking);
+        ui.dl = ImGui::GetWindowDrawList();
         fn(ui.dl);
         ui.dl = nullptr;
+        ImGui::End();
+        ui.endFrame();
         ImGui::Render();
         updateTextures();
         Image img;
@@ -572,7 +577,9 @@ int main(int argc, char** argv) {
     h.key(ImGuiKey_Tab);  // Suche
     h.key(ImGuiKey_Tab);  // Avatar
     h.key(ImGuiKey_Tab);  // Boxes
+    const int sparksOff = h.ui.particles.alive();
     h.key(ImGuiKey_Space);
+    h.check(h.ui.particles.alive() <= sparksOff + 1, "Ausschalten löst keine Funken aus");
     h.frames(20);
     h.check(!h.state.profile.players.box.enabled, "Leertaste schaltet Boxes");
     h.shot("07_spieler_unteroptionen_deaktiviert");
@@ -581,7 +588,9 @@ int main(int argc, char** argv) {
     const ImGuiID afterDisabled = h.ui.focus.current();
     h.key(ImGuiKey_Tab, false, true);
     h.check(h.ui.focus.current() == atBoxes && afterDisabled != atBoxes, "Deaktivierte Unteroptionen werden beim Tabben übersprungen");
+    const int sparksOn = h.ui.particles.alive();
     h.key(ImGuiKey_Space);
+    h.check(h.ui.particles.alive() >= sparksOn + 6, "Einschalten löst Funken aus");
     h.frames(20);
     h.key(ImGuiKey_Tab);  // Filled
     h.key(ImGuiKey_Tab);  // Ecken-Stil
@@ -817,6 +826,43 @@ int main(int argc, char** argv) {
         h.frames(5);
         h.check(h.ui.particles.alive() == 0, "Bewegung reduzieren: keine Partikel");
         h.ui.reduceMotion = false;
+    }
+
+    // ---- Toggle und Checkbox
+    {
+        h.ui.t = h.base;
+        h.ui.reduceMotion = false;
+        h.applyScale(1.0f, 1600, 1000);
+        bool on = true, off = false;
+        const ImRect r1(200, 200, 236, 220), r2(200, 260, 236, 280);
+        h.check(ui::Toggle::size(h.ui).x == 36.0f && ui::Toggle::size(h.ui).y == 20.0f, "Toggle misst 36 x 20");
+        Image img;
+        auto drawBoth = [&] {
+            img = h.paint([&](ImDrawList*) {
+                ui::Toggle(h.ui, 9101).draw(r1, on);
+                ui::Toggle(h.ui, 9102).draw(r2, off);
+            });
+        };
+        auto px = [&](int x, int y, int c) { return static_cast<int>(img.px[(static_cast<size_t>(y) * img.w + x) * 4 + c]); };
+        for (int i = 0; i < 60; ++i) drawBoth();
+        h.check(px(218, 195, 0) > 12 && px(218, 255, 0) == 0, "Toggle an glüht, aus nicht");
+        h.check(px(230, 210, 1) > 200 && px(207, 210, 0) > 200 && px(207, 210, 1) < 150, "Toggle an: heller Knopf rechts auf Akzentspur");
+        h.check(px(206, 270, 1) > 90 && px(206, 270, 1) < 190 && px(228, 270, 1) < 48, "Toggle aus: gedämpfter Knopf links auf dunkler Spur");
+        h.check(px(201, 261, 0) == 0 && px(235, 279, 0) == 0 && px(205, 270, 1) > 60, "Toggle ist eine Pille (Ecken frei)");
+        on = false;
+        drawBoth();
+        h.check(px(224, 210, 1) > 150 && px(206, 210, 1) < 90, "Toggle-Knopf fährt, statt zu springen");  // nach einem Frame noch rechts der Mitte
+        for (int i = 0; i < 60; ++i) drawBoth();
+        h.check(px(206, 210, 1) > 90 && px(230, 210, 1) < 48 && px(218, 195, 0) == 0, "Toggle-Knopf erreicht die Endlage, Glow erlischt");
+
+        ui::Check checked = ui::Check::On, empty = ui::Check::Off;
+        const ImRect c1(300, 200, 316, 216), c2(300, 260, 316, 276);
+        for (int i = 0; i < 40; ++i)
+            img = h.paint([&](ImDrawList*) {
+                ui::Checkbox(h.ui, 9103).draw(c1, checked);
+                ui::Checkbox(h.ui, 9104).draw(c2, empty);
+            });
+        h.check(px(303, 203, 0) > 200 && px(303, 203, 1) < 150 && px(303, 263, 0) < 48 && px(300, 200, 0) == 0, "Checkbox: an in Akzent, aus dunkel, runde Ecken");
     }
 
     // ---- Logo und Icons

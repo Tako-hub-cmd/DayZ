@@ -21,31 +21,35 @@ bool Toggle::draw(const ImRect& r, bool& value) {
         }
     }
 
-    const float p = frozen_ >= 0.0f ? frozen_ : anim(0, mixed_ ? 0.5f : (value ? 1.0f : 0.0f), t.animBase);
+    const float target = mixed_ ? 0.5f : (value ? 1.0f : 0.0f);
+    const float p = frozen_ >= 0.0f ? frozen_ : anim(0, target, t.animBase);                       // Farbe: ohne Überschwingen
+    const float slide = frozen_ >= 0.0f ? frozen_ : ImClamp(spring(3, target, 7.0f, 0.6f), -0.1f, 1.1f);  // Lage: federt nach
     const float hov = anim(1, h.hovered ? 1.0f : 0.0f, t.animFast);
     const float press = anim(2, h.held ? 1.0f : 0.0f, t.animFast);
-    const float rad = ui_.px(t.radiusControl);
+    const float rad = r.GetHeight() * 0.5f;
 
-    const ImU32 trackOn = disabled_ ? t.accentMuted : t.accent;
-    const ImU32 frameOff = disabled_ ? t.hairline : Ui::mix(t.hairlineActive, t.textMuted, hov);
-    const ImU32 knob = disabled_ ? t.textDisabled : Ui::mix(Ui::mix(t.textMuted, t.text, hov * 0.5f), t.text, p);
-    ui_.fill(r, Ui::mix(disabled_ ? t.card : t.base, trackOn, p), rad);
-    ui_.frameCtl(r, Ui::mix(frameOff, trackOn, p));
+    const ImU32 onFrom = disabled_ ? t.accentMuted : t.accent, onTo = disabled_ ? t.accentMuted : t.accentBright;
+    if (!disabled_ && p > 0.01f) ui_.glow(r, t.accent, rad, 0.8f * p);
+    ui_.fill(r, disabled_ ? t.card : t.cardHigh, rad);
+    if (p > 0.0f) ui_.gradient(r, Ui::withAlpha(onFrom, p), Ui::withAlpha(onTo, p), rad, true);
+    if (p < 1.0f) ui_.stroke(r, Ui::withAlpha(disabled_ ? t.hairline : Ui::mix(t.hairlineActive, t.textMuted, hov), 1.0f - p), rad);
 
-    // Ein System für alle Schalter: der Knopf ist immer gefüllt, seine Lage trägt den Zustand
-    // (links = aus, Mitte = gemischt, rechts = an). Rechts kommt eine Kerbe dazu. Gedrückt wird er breiter.
-    const float pad = ui_.px(3), base = ui_.px(14), grow = ImFloor(press * ui_.px(3));
+    // Runder Knopf; gedrückt wird er zur kurzen Pille. An sitzt ein Akzentpunkt darin, gemischt ein Strich.
+    const float pad = ui_.px(3), base = r.GetHeight() - pad * 2, grow = press * ui_.px(3);
     const float travel = r.GetWidth() - pad * 2 - base;
-    float x = ImFloor(r.Min.x + pad + travel * p);
-    if (p > 0.5f) x -= grow;
+    float x = r.Min.x + pad + travel * slide;
+    if (slide > 0.5f) x -= grow;
     const ImRect knobRect(x, r.Min.y + pad, x + base + grow, r.Max.y - pad);
-    ui_.fill(knobRect, knob, ui_.px(1));
-    const float cx = ImFloor((knobRect.Min.x + knobRect.Max.x) * 0.5f) - ui_.px(1), cy = ImFloor((knobRect.Min.y + knobRect.Max.y) * 0.5f) - ui_.px(1);
+    const ImU32 knob = disabled_ ? t.textDisabled : Ui::mix(Ui::mix(t.textMuted, t.text, hov * 0.5f), t.text, p);
+    ui_.fill(knobRect, knob, base * 0.5f);
+    const ImVec2 centre((knobRect.Min.x + knobRect.Max.x) * 0.5f, (knobRect.Min.y + knobRect.Max.y) * 0.5f);
     if (mixed_)
-        ui_.fill(ImRect(knobRect.Min.x + ui_.px(3), cy, knobRect.Max.x - ui_.px(3), cy + ui_.px(2)), trackOn);
-    else
-        ui_.fill(ImRect(cx, knobRect.Min.y + ui_.px(3), cx + ui_.px(2), knobRect.Max.y - ui_.px(3)), Ui::withAlpha(trackOn, ImSaturate(p * 2.0f - 1.0f)));
+        ui_.fill(ImRect(centre.x - ui_.px(3), centre.y - ui_.px(1), centre.x + ui_.px(3), centre.y + ui_.px(1)), onFrom, ui_.px(1));
+    else if (p > 0.5f)
+        ui_.dl->AddCircleFilled(centre, ui_.px(2), ui_.col(Ui::withAlpha(onFrom, ImSaturate(p * 2.0f - 1.0f))), 12);
 
+    if (changed && value && !disabled_ && ui_.particlesOn && !ui_.reduceMotion)
+        ui_.particles.burst(ImVec2(r.Max.x - pad - base * 0.5f, (r.Min.y + r.Max.y) * 0.5f), t.accentBright, 8);
     if (h.ring) ui_.ring(r, rad);
     return changed;
 }
@@ -60,10 +64,10 @@ bool Checkbox::draw(const ImRect& r, Check& state) {
     }
     const float p = anim(0, state != Check::Off ? 1.0f : 0.0f, t.animBase);
     const float hov = anim(1, h.hovered ? 1.0f : 0.0f, t.animFast);
-    const float rad = ui_.px(t.radiusControl);
+    const float rad = ui_.px(5);
     const ImU32 on = disabled_ ? t.accentMuted : t.accent;
-    ui_.fill(r, Ui::mix(disabled_ ? t.card : t.base, on, p), rad);
-    ui_.frameCtl(r, Ui::mix(disabled_ ? t.hairline : Ui::mix(t.hairlineActive, t.textMuted, hov), on, p));
+    ui_.fill(r, Ui::mix(disabled_ ? t.card : t.cardHigh, on, p), rad);
+    if (p < 1.0f) ui_.stroke(r, Ui::withAlpha(disabled_ ? t.hairline : Ui::mix(t.hairlineActive, t.textMuted, hov), 1.0f - p), rad);
 
     const ImU32 mark = ui_.col(Ui::withAlpha(disabled_ ? t.textDisabled : t.onAccent, p));
     const float w = r.GetWidth(), th = ImMax(1.0f, ui_.px(2));
