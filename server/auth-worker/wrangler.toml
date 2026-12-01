@@ -11,7 +11,7 @@ routes = [{ pattern = "cherno-hub.com/auth/*", zone_name = "cherno-hub.com" }]
 [vars]
 PUBLIC_ORIGIN = "https://cherno-hub.com"
 # Öffentliche Client-ID der Discord-Anwendung, über die angemeldet wird.
-DISCORD_CLIENT_ID = "1545913436188315648"
+DISCORD_CLIENT_ID = "1190558638067163226"
 
 [[durable_objects.bindings]]
 name = "SESSIONS"
