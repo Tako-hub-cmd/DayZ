@@ -443,6 +443,10 @@ bool saveProfile(const std::string& path, const Profile& profile) { return write
 LoadResult loadPrefs(const std::string& path, Prefs& out) {
     std::string text;
     if (!readText(path, text)) return fail(LoadStatus::NotFound, path);
+    return parsePrefs(text, out);
+}
+
+LoadResult parsePrefs(const std::string& text, Prefs& out) {
     json j = json::parse(text, nullptr, false, true);
     if (j.is_discarded() || !j.is_object()) return fail(LoadStatus::Corrupt, "");
     if (!j.contains("version") || !j["version"].is_number_integer()) return fail(LoadStatus::Invalid, "version");
@@ -503,11 +507,22 @@ LoadResult loadPrefs(const std::string& path, Prefs& out) {
     if (!boolean("debugView", p.debugView)) return fail(LoadStatus::Invalid, "debugView");
     if (!boolean("notifications", p.notifications)) return fail(LoadStatus::Invalid, "notifications");
     if (!integer("colorScheme", p.colorScheme, 0, 3)) return fail(LoadStatus::Invalid, "colorScheme");
+    if (j.contains("accentColor") && (!j["accentColor"].is_string() || !parseColor(j["accentColor"].get<std::string>(), p.accentColor)))
+        return fail(LoadStatus::Invalid, "accentColor");
+    if (!boolean("particles", p.particles)) return fail(LoadStatus::Invalid, "particles");
+    if (j.contains("glowIntensity")) {
+        if (!j["glowIntensity"].is_number()) return fail(LoadStatus::Invalid, "glowIntensity");
+        const float glow = j["glowIntensity"].get<float>();
+        if (!(glow >= 0.0f && glow <= 1.0f)) return fail(LoadStatus::Invalid, "glowIntensity");
+        p.glowIntensity = glow;
+    }
     out = p;
     return {};
 }
 
-bool savePrefs(const std::string& path, const Prefs& p) {
+bool savePrefs(const std::string& path, const Prefs& p) { return writeText(path, serializePrefs(p)); }
+
+std::string serializePrefs(const Prefs& p) {
     json j = {{"version", kSchemaVersion},       {"language", p.language},   {"scale", p.scale},
                     {"reduceMotion", p.reduceMotion}, {"highContrast", p.highContrast}, {"grain", p.grain},
                     {"backend", p.backend},           {"fpsLimit", static_cast<int>(p.fpsLimit)},
@@ -518,7 +533,10 @@ bool savePrefs(const std::string& path, const Prefs& p) {
                     {"debugView", p.debugView},       {"notifications", p.notifications},     {"colorScheme", p.colorScheme}};
     j["hotkeys"] = json::array();
     for (const std::string& key : p.hotkeys) j["hotkeys"].push_back(key);
-    return writeText(path, j.dump(2) + "\n");
+    j["accentColor"] = formatColor(p.accentColor);
+    j["particles"] = p.particles;
+    j["glowIntensity"] = p.glowIntensity;
+    return j.dump(2) + "\n";
 }
 
 std::string profileSchemaJson() {

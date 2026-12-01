@@ -390,6 +390,39 @@ int main(int argc, char** argv) {
     h.check(theme::contrast(h.ui.t.onAccent, h.ui.t.accent) >= 4.5f, "Kontrast Schrift auf Akzent >= 4.5:1");
     h.check(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh) >= 3.0f, "Fokusring auf hellster Karte >= 3:1");
     h.check(h.ui.t.focusRing != h.ui.t.accent, "Fokusring nicht in der Akzentfarbe");
+    h.check(h.ui.t.accent == theme::rgb(0xFF3355) && h.ui.t.radiusOuter == 12 && h.ui.t.radiusControl == 8, "Neon-Palette und runde Radien aus default.json");
+    h.check(theme::contrast(h.ui.t.accent, h.ui.t.card) >= 3.0f, "Kontrast Akzent/Karte >= 3:1");
+    {
+        bool presetsOk = true;
+        for (const theme::Color preset : theme::kAccentPresets) {
+            const theme::Tokens a = theme::withAccent(h.ui.t, preset);
+            presetsOk &= a.accent == preset && theme::contrast(a.onAccent, a.accent) >= 4.5f && theme::contrast(a.accent, a.card) >= 3.0f;
+        }
+        h.check(presetsOk, "Alle acht Akzent-Presets: Schrift >= 4,5:1, Akzent/Karte >= 3:1");
+        const theme::Tokens dark = theme::withAccent(h.ui.t, theme::rgb(0x300008));
+        h.check(theme::contrast(dark.accent, dark.card) >= 3.0f && theme::contrast(dark.onAccent, dark.accent) >= 4.5f, "Dunkler Eigen-Akzent wird aufgehellt");
+        bool sweepOk = true;  // jede Helligkeit: Schrift auf Akzent bleibt lesbar
+        for (std::uint32_t g = 0; g < 256; g += 5) {
+            const theme::Tokens a = theme::withAccent(h.ui.t, theme::rgb((g << 16) | (g << 8) | g));
+            sweepOk &= theme::contrast(a.onAccent, a.accent) >= 4.5f;
+        }
+        h.check(sweepOk, "Eigen-Akzent jeder Helligkeit: Schrift >= 4,5:1");
+        const theme::Tokens cyan = theme::withAccent(h.ui.t, theme::rgb(0x00E5FF));
+        h.check(cyan.accentMuted != h.ui.t.accentMuted && cyan.accentBright != h.ui.t.accentBright && cyan.modelRim != h.ui.t.modelRim, "Abgeleitete Farben folgen dem Akzent");
+        h.check(hc.glowStrength == 0.0f && theme::contrast(hc.onAccent, hc.accent) >= 7.0f, "Hochkontrast: kein Glow, Schrift auf Akzent >= 7:1");
+    }
+    {
+        cfg::Prefs pr;
+        h.check(cfg::parsePrefs("{\"version\":4,\"accentColor\":\"rot\"}", pr).status == cfg::LoadStatus::Invalid, "Ungültige Akzentfarbe in prefs.json abgelehnt");
+        h.check(cfg::parsePrefs("{\"version\":4,\"glowIntensity\":3}", pr).status == cfg::LoadStatus::Invalid, "Glow-Intensität außerhalb 0..1 abgelehnt");
+        cfg::Prefs custom;
+        custom.accentColor = cfg::rgb(0x00E5FF);
+        custom.particles = false;
+        custom.glowIntensity = 0.25f;
+        const cfg::LoadResult rt = cfg::parsePrefs(cfg::serializePrefs(custom), pr);
+        h.check(rt.status == cfg::LoadStatus::Ok && pr.accentColor == custom.accentColor && !pr.particles && pr.glowIntensity == 0.25f, "Akzent, Partikel, Glow: Round-Trip in prefs.json");
+        h.check(cfg::Prefs{}.accentColor == theme::rgb(0xFF3355), "Standard-Akzent ist Neon-Rot");
+    }
     std::printf("       Text/Karte %.2f, muted/Karte %.2f, muted/Karte hoch %.2f, Ring/Karte hoch %.2f\n", static_cast<double>(theme::contrast(h.ui.t.text, h.ui.t.card)),
                 static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.card)), static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.cardHigh)),
                 static_cast<double>(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh)));

@@ -74,6 +74,10 @@ void App::applyTheme() {
     const std::string file = assetDir_ + (state_.prefs.highContrast ? "/theme/high_contrast.json" : "/theme/default.json");
     if (!theme::loadFromFile(file, tokens, error)) log("Theme: " + error);
     if (!state_.prefs.grain) tokens.grainOpacity = 0.0f;
+    if (!state_.prefs.highContrast) {
+        tokens = theme::withAccent(tokens, state_.prefs.accentColor);
+        tokens.glowStrength *= state_.prefs.glowIntensity;
+    }
     ui_.t = tokens;
     scale_ = 0;  // Maße und Effekte neu aufbauen
     applyScale();

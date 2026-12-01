@@ -21,25 +21,25 @@ struct BoxStyle {
     int corner = 1;            // 0 eckig, 1 abgerundet, 2 Bracket
     float lineWidth = 2.0f;    // 1..4 px, Rastung 1
     float fillOpacity = 14.0f; // 0..100 %
-    Rgb color = rgb(0x4C6EF5);
+    Rgb color = rgb(0xFF3355);
 };
 
 struct Players {
     BoxStyle box;
     bool skeleton = true;
-    Rgb skeletonColor = rgb(0xE4E8EF);
+    Rgb skeletonColor = rgb(0xECEDF2);
     bool name = true;
-    Rgb nameColor = rgb(0xE4E8EF);
+    Rgb nameColor = rgb(0xECEDF2);
     bool health = true;
     Rgb healthColor = rgb(0x2C3444);
     bool weapon = true;
     Rgb weaponColor = rgb(0x78818F);
     bool distanceLabel = true;
-    Rgb distanceColor = rgb(0xE4E8EF);
+    Rgb distanceColor = rgb(0xECEDF2);
     bool headDot = false;
     Rgb headDotColor = rgb(0xE0A458);
     bool snaplines = false;
-    Rgb snapColor = rgb(0x4C6EF5);
+    Rgb snapColor = rgb(0xFF3355);
     bool lineOfSight = false;
     bool aliveOnly = true;
     bool armedOnly = false;
@@ -50,7 +50,7 @@ struct Players {
 struct Infected {
     BoxStyle box{true, false, 2, 1.0f, 10.0f, rgb(0xE0A458)};
     bool skeleton = false;
-    Rgb skeletonColor = rgb(0xE4E8EF);
+    Rgb skeletonColor = rgb(0xECEDF2);
     bool typeLabel = true;
     Rgb typeColor = rgb(0xE0A458);
     bool health = true;
@@ -94,13 +94,13 @@ struct Radar {
     float zoom = 300.0f;  // 50..1200 m, Rastung 10
     bool rotate = true;
     bool players = true;
-    Rgb playerColor = rgb(0xE4E8EF);
+    Rgb playerColor = rgb(0xECEDF2);
     bool infected = true;
     Rgb infectedColor = rgb(0xE0A458);
     bool loot = false;
     Rgb lootColor = rgb(0x4FA97A);
     bool vehicles = true;
-    Rgb vehicleColor = rgb(0x4C6EF5);
+    Rgb vehicleColor = rgb(0xFF3355);
     bool altitude = true;
     float background = 85.0f;  // 0..100 %
 };
@@ -161,6 +161,10 @@ struct Prefs {
     bool debugView = false;
     bool notifications = true;
     int colorScheme = 0;          // 0 = Standard
+    // Erscheinungsbild
+    Rgb accentColor = rgb(0xFF3355);
+    bool particles = true;
+    float glowIntensity = 0.6f;   // 0..1, multipliziert die Glow-Stärke des Themes
 };
 
 enum class LoadStatus {
@@ -184,6 +188,8 @@ std::string serializeProfile(const Profile& profile);
 LoadResult loadProfile(const std::string& path, Profile& out);
 bool saveProfile(const std::string& path, const Profile& profile);
 
+LoadResult parsePrefs(const std::string& text, Prefs& out);
+std::string serializePrefs(const Prefs& prefs);
 LoadResult loadPrefs(const std::string& path, Prefs& out);
 bool savePrefs(const std::string& path, const Prefs& prefs);
 
