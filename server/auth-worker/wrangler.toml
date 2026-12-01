@@ -1,0 +1,22 @@
+# Anmeldedienst für die Desktop-Anwendung. Bereitstellen: npx wrangler deploy
+# Secret (nie in diese Datei): npx wrangler secret put DISCORD_CLIENT_SECRET
+name = "cherno-auth"
+main = "src/worker.mjs"
+compatibility_date = "2026-08-01"
+workers_dev = false
+
+# Nur /auth/* auf der Domain; die Webseite auf derselben Domain bleibt unberührt.
+routes = [{ pattern = "cherno-hub.com/auth/*", zone_name = "cherno-hub.com" }]
+
+[vars]
+PUBLIC_ORIGIN = "https://cherno-hub.com"
+# Öffentliche Client-ID der Discord-Anwendung, über die angemeldet wird.
+DISCORD_CLIENT_ID = "1545913436188315648"
+
+[[durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "OAuthSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OAuthSession"]

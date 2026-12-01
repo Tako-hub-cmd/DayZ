@@ -39,16 +39,28 @@ Einstellungen und Slots liegen unter `%APPDATA%\AnalyseOverlay`.
 ## Anmeldung
 
 Ohne Anmeldung zeigt die Anwendung nur den Anmeldeschirm. Die Anmeldung läuft über den eigenen Dienst
-(Cloudflare Worker `dayz-external-auth`); die Anwendung enthält weder Client Secret noch Bot-Token und sieht nie
-ein Discord-Token.
+(Cloudflare Worker `cherno-auth`, Quellen in `server/auth-worker`); die Anwendung enthält weder Client Secret noch
+Bot-Token und sieht nie ein Discord-Token.
 
 1. `POST /auth/start` liefert Sitzung, Abfrage-Token und die Adresse der Anmeldeseite.
 2. Die Anwendung öffnet diese Adresse im Browser; der Dienst leitet zu Discord und tauscht den Code serverseitig.
 3. Die Anwendung fragt `POST /auth/poll` ab und erhält einmalig das geprüfte Profil (ID, Name).
 
 Die Adresse des Dienstes steht in der CMake-Variable `AUTH_ORIGIN` (Vorgabe `https://cherno-hub.com`) und muss
-dem `PUBLIC_ORIGIN` des Workers entsprechen. Beim Dienst einzurichten: Secret `DISCORD_CLIENT_SECRET`, Variable
-`PUBLIC_ORIGIN`, die Domain am Worker und im Discord Developer Portal die Redirect-URI `<AUTH_ORIGIN>/auth/callback`.
+dem `PUBLIC_ORIGIN` des Workers entsprechen. Der Worker belegt nur `cherno-hub.com/auth/*`; die Webseite auf
+derselben Domain bleibt unberührt.
+
+```sh
+cd server/auth-worker
+npm install
+npm test                                      # lokal in workerd, Discord als Attrappe
+npx wrangler deploy                           # Worker, Variablen und Route aus wrangler.toml
+npx wrangler secret put DISCORD_CLIENT_SECRET # Wert nur hier eingeben, nie ins Repository
+```
+
+Zusätzlich im Discord Developer Portal bei der Anwendung aus `DISCORD_CLIENT_ID` die Redirect-URI
+`https://cherno-hub.com/auth/callback` eintragen. `GET /auth/health` zeigt, ob der Dienst vollständig
+eingerichtet ist (`configured`).
 
 Die Anmeldung gilt für die laufende Sitzung; nach einem Neustart wird erneut angemeldet. Die Sperre sitzt in der
 Anwendung selbst. Sie schützt keine Daten, die nicht vom Dienst kommen.
@@ -86,6 +98,7 @@ src/
   app/        App (verdrahtet die Schichten)
 tests/snapshot/  Headless-Prüfung der UI-Schicht mit Software-Rasterizer
 tools/make_model.py
+server/auth-worker/  Anmeldedienst (Cloudflare Worker): src/, test/, wrangler.toml
 ```
 
 Schichtregeln: `ui/` bindet weder `windows.h` noch Direct3D ein und spricht mit dem Renderer nur über
