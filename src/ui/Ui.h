@@ -7,6 +7,7 @@
 #include "assets/Icons.h"
 #include "core/Strings.h"
 #include "theme/Tokens.h"
+#include "ui/Particles.h"
 
 // Kern der UI-Schicht: Zeichenhelfer, Animation, Fokus, Ebenen, Treffertest.
 // Kennt ImGui (ImDrawList, InvisibleButton), aber kein Direct3D.
@@ -120,6 +121,9 @@ public:
     double time = 0;
     bool reduceMotion = false;
     float alpha = 1.0f;  // Multiplikator für Ein-/Ausblenden ganzer Ebenen
+
+    Particles particles;
+    bool particlesOn = true;  // Einstellung; "Bewegung reduzieren" schaltet zusätzlich ab
 
     Focus focus;
     Layers layers;

@@ -244,6 +244,15 @@ void Shell::draw(Ui& ui, AppState& state) {
     const ImRect card(left, ui.px(88), left + width, display.y - ui.px(16));
     ui.fill(card, t.card, ui.px(t.radiusOuter));
     ui.frame(card, t.hairline);
+    // Hintergrund-Glut hinter dem Inhalt der Karte.
+    const bool sparks = ui.particlesOn && !ui.reduceMotion;
+    if (sparks) {
+        ui.particles.ambient(card, ui.dt, t.accent);
+        ui.particles.update(ui.dt);
+        ui.particles.draw(ui.dl, ui.fx, Particles::Layer::Ambient, 1.0f);
+    } else {
+        ui.particles.clear();
+    }
     const ImRect body(card.Min.x + pad, card.Min.y + pad, card.Max.x - pad, card.Max.y - pad);
     const float panelW = ImClamp(ImFloor(body.GetWidth() * 0.31f), ui.px(360), ui.px(520));
     const ImRect grid(body.Min.x, body.Min.y, body.Max.x - panelW - gap, body.Max.y);
@@ -264,6 +273,7 @@ void Shell::draw(Ui& ui, AppState& state) {
         drawOptionCards(ui, state, grid);
     ui.endEnter();
     preview_.draw(ui, state, panel);
+    if (sparks) ui.particles.draw(ui.dl, ui.fx, Particles::Layer::Burst, 1.0f);
     notice(ui, state, display);
 
     // Esc ohne offene Ebene löst den Tastaturfokus.

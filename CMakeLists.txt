@@ -39,6 +39,7 @@ add_executable(AnalyseOverlay WIN32
     src/ui/TextEdit.cpp
     src/ui/Layout.cpp
     src/ui/Options.cpp
+    src/ui/Particles.cpp
     src/ui/controls/Toggle.cpp
     src/ui/controls/Button.cpp
     src/ui/controls/Slider.cpp

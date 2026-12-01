@@ -22,6 +22,7 @@
 #include "stub/StubProvider.h"
 #include "ui/AppState.h"
 #include "ui/Options.h"
+#include "ui/Particles.h"
 #include "ui/Ui.h"
 #include "ui/screens/Screens.h"
 
@@ -716,6 +717,97 @@ int main(int argc, char** argv) {
         h.ui.reduceMotion = false;
         h.state.tab = 0;
         h.frames(60);
+    }
+
+    // ---- Partikel
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        struct Probe {
+            int count = 0;
+            bool finite = true;
+            float sumX = 0, sumY = 0;
+            static void visit(ImVec2 pos, void* ctx) {
+                Probe& pr = *static_cast<Probe*>(ctx);
+                ++pr.count;
+                pr.finite &= std::isfinite(pos.x) && std::isfinite(pos.y);
+                pr.sumX += pos.x;
+                pr.sumY += pos.y;
+            }
+        };
+        const long long allocsBefore = g_allocations;
+        ui::Particles p;
+        h.check(p.alive() == 0, "Partikel: leerer Pool am Anfang");
+        p.burst(ImVec2(300, 300), IM_COL32_WHITE, 10);
+        h.check(p.alive() == 10, "Burst erzeugt die verlangte Anzahl");
+        p.burst(ImVec2(300, 300), IM_COL32_WHITE, 500);
+        h.check(p.alive() == ui::Particles::kMax, "Partikel-Pool ist auf 128 begrenzt");
+        p.update(2.0f);
+        Probe probe;
+        p.forEach(&Probe::visit, &probe);
+        h.check(probe.finite && probe.count == p.alive() && std::fabs(probe.sumX / static_cast<float>(std::max(1, probe.count)) - 300.0f) < 40.0f, "Partikel bleiben bei einem Frame-Sprung endlich und in der Nähe");
+        for (int i = 0; i < 60; ++i) p.update(1.0f / 60.0f);
+        h.check(p.alive() == 0, "Bursts verlöschen nach spätestens 1 s");
+
+        ui::Particles a, b;
+        const ImRect area(0, 0, 1600, 1000);
+        for (int i = 0; i < 600; ++i) {
+            a.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+            a.update(1.0f / 60.0f);
+            b.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+            b.update(1.0f / 60.0f);
+        }
+        Probe pa, pb;
+        a.forEach(&Probe::visit, &pa);
+        b.forEach(&Probe::visit, &pb);
+        h.check(a.alive() > 20 && a.alive() <= 96, "Hintergrund-Glut: nach 10 s zwischen 20 und 96 Partikeln");
+        h.check(pa.count == pb.count && pa.sumX == pb.sumX && pa.sumY == pb.sumY, "Partikel sind deterministisch (fester Startwert)");
+        ui::Particles rise;  // frisch erzeugte Glut, in 0,5 s stirbt noch nichts
+        for (int i = 0; i < 60; ++i) rise.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+        Probe start, later;
+        rise.forEach(&Probe::visit, &start);
+        for (int i = 0; i < 30; ++i) rise.update(1.0f / 60.0f);
+        rise.forEach(&Probe::visit, &later);
+        h.check(start.count > 5 && later.count == start.count && later.sumY < start.sumY - 5.0f * static_cast<float>(start.count), "Glut steigt auf");
+        h.check(g_allocations == allocsBefore, "Partikel allokieren nichts");
+
+        ui::Particles shown;
+        shown.burst(ImVec2(300, 300), IM_COL32_WHITE, 10);
+        const Image img = h.paint([&](ImDrawList* dl) { shown.draw(dl, h.ui.fx, ui::Particles::Layer::Burst, 1.0f); });
+        int lit = 0;
+        for (int y = 290; y < 310; ++y)
+            for (int x = 290; x < 310; ++x) lit += img.px[(static_cast<size_t>(y) * img.w + x) * 4] > 40 ? 1 : 0;
+        h.check(lit > 10, "Burst ist am Auslöseort sichtbar");
+        const Image none = h.paint([&](ImDrawList* dl) { shown.draw(dl, h.ui.fx, ui::Particles::Layer::Ambient, 1.0f); });
+        h.check(none.px[(static_cast<size_t>(300) * none.w + 300) * 4] == 0, "Burst-Partikel liegen nicht in der Hintergrund-Ebene");
+
+        // Zeit für vollen Pool: Update + Zeichnen.
+        ui::Particles full;
+        double best = 1e9;
+        h.paint([&](ImDrawList* dl) {
+            for (int run = 0; run < 20; ++run) {
+                full.burst(ImVec2(800, 500), IM_COL32_WHITE, 128);
+                const auto t0 = std::chrono::steady_clock::now();
+                full.update(1.0f / 60.0f);
+                full.draw(dl, h.ui.fx, ui::Particles::Layer::Burst, 1.0f);
+                best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            }
+        });
+        std::printf("       Partikel: %.4f ms für 128 Stück (Update + Zeichnen)\n", best);
+        h.check(best < 0.05, "Partikel: voller Pool unter 0,05 ms");
+
+        // In der Shell: aus -> leer, an -> Glut.
+        h.state.tab = 0;
+        h.ui.particlesOn = false;
+        h.frames(30);
+        h.check(h.ui.particles.alive() == 0, "Partikel aus: Pool leer");
+        h.ui.particlesOn = true;
+        h.frames(600);
+        h.check(h.ui.particles.alive() > 0, "Partikel an: Hintergrund-Glut läuft");
+        h.ui.reduceMotion = true;
+        h.frames(5);
+        h.check(h.ui.particles.alive() == 0, "Bewegung reduzieren: keine Partikel");
+        h.ui.reduceMotion = false;
     }
 
     // ---- Glow, weicher Punkt, Verlauf
