@@ -4,7 +4,7 @@ import { accentControl, button, chipsControl, closePopover, colorControl, dropdo
     segmentsControl, sliderControl, textControl, toggleControl } from './controls.js';
 import { clamp, h } from './dom.js';
 import { missingStrings, setLanguage, t } from './i18n.js';
-import { icon, logo } from './icons.js';
+import { flag, icon, logo } from './icons.js';
 import { createItemList, itemStats, items, loadItems } from './itemlist.js';
 import { clearProfile, getStoredProfile, loginWithDiscord, storeProfile } from './auth.js';
 import { createMock } from './mock.js';
@@ -105,11 +105,6 @@ function renderTopbar() {
         }
     });
 
-    const slotChip = h('b', {}), frameChip = h('b', {});
-    app.topLive.push(() => {
-        slotChip.textContent = app.activeSlot || t('SlotNone');
-        frameChip.textContent = `${app.system.frameMs.toFixed(1)} ms`;
-    });
     const user = app.user ?? { name: '', initials: '··', role: 'RoleUser' };
 
     topbar.replaceChildren(
@@ -120,20 +115,17 @@ function renderTopbar() {
                 h('span', { class: 'tab-icon', html: icon(tab.id, 20) }), h('span', { class: 'tab-label' }, t(tab.name))))),
         h('div', { class: 'top-distance', dataset: { row: 'distance' }, title: t('DistanceTip') }, h('span', { class: 'top-label' }, t('Distance')), distance.el),
         h('label', { class: 'search-box' }, h('span', { class: 'search-icon', html: icon('search', 16) }), search, h('kbd', {}, t('SearchShortcut')), results),
-        h('div', { class: 'status' }, h('span', { class: 'stat' }, h('i', {}, t('StatusSlot')), slotChip), h('span', { class: 'stat' }, h('i', {}, t('StatusFrame')), frameChip)),
-        renderLangSwitch(),
+        h('div', { class: 'lang-switch', role: 'radiogroup', 'aria-label': t('Language') }, langButtons(store.get('prefs', 'language'), (value) => store.set('prefs', 'language', value))),
         renderAvatar(user));
     tabsObserver.disconnect();
     for (const tab of topbar.querySelectorAll('.tab')) tabsObserver.observe(tab);
 }
 
-function renderLangSwitch() {
-    const lang = store.get('prefs', 'language') === 1 ? 'en' : 'de';
-    return h('div', { class: 'lang-switch', 'aria-label': 'Language' },
-        h('button', { type: 'button', class: 'lang-btn' + (lang === 'en' ? ' is-active' : ''), title: 'English',
-            onclick: () => store.set('prefs', 'language', 1) }, '🇺🇸'),
-        h('button', { type: 'button', class: 'lang-btn' + (lang === 'de' ? ' is-active' : ''), title: 'Deutsch',
-            onclick: () => store.set('prefs', 'language', 0) }, '🇩🇪'));
+// Prefs::language: 1 Englisch, 0 Deutsch.
+function langButtons(current, pick) {
+    return [[1, 'us', 'English'], [0, 'de', 'Deutsch']].map(([value, code, name]) =>
+        h('button', { type: 'button', class: 'lang-btn' + (current === value ? ' is-active' : ''), role: 'radio', 'aria-checked': String(current === value), title: name, 'aria-label': name,
+            html: flag(code), onclick: () => pick(value) }));
 }
 
 function renderAvatar(user) {
@@ -162,7 +154,7 @@ function showAvatarMenu() {
     modal({
         title: discord.displayName || discord.username,
         text: `@${discord.username}`,
-        confirm: 'Sign out',
+        confirm: t('SignOut'),
         danger: true,
     }).then((ok) => {
         if (!ok) return;
@@ -292,7 +284,7 @@ function updateTitle() {
     crumb.textContent = `${t(tab.name)} › ${t(app.group[tab.id])}`;
     dirty.hidden = !store.dirty;
     win.querySelector('.foot-key').textContent = store.get('prefs', 'overlayKey');
-    win.querySelector('.foot-sys').textContent = `${app.system.adapter} · ${app.system.frameMs.toFixed(1)} ms`;
+    win.querySelector('.foot-sys').textContent = `${t('StatusSlot')} ${app.activeSlot || t('SlotNone')} · ${app.system.adapter} · ${app.system.frameMs.toFixed(1)} ms`;
 }
 
 function refresh() {
@@ -304,7 +296,7 @@ function refresh() {
 }
 
 function placeWindow() {
-    const top = topbar.offsetHeight, width = win.offsetWidth, height = win.offsetHeight;
+    const top = topbar.offsetTop + topbar.offsetHeight + 12, width = win.offsetWidth, height = win.offsetHeight;
     const x = app.position ? clamp(app.position.x, 120 - width, innerWidth - 120) : Math.round((innerWidth - width) / 2);
     const y = app.position ? clamp(app.position.y, top, Math.max(top, innerHeight - 48)) : Math.round(top + Math.max(0, innerHeight - top - height) / 2);
     win.style.left = `${x}px`;
@@ -526,6 +518,7 @@ function receive(message) {
             app.position = message.prefs.menuCentered === false ? { x: message.prefs.menuX ?? 0, y: message.prefs.menuY ?? 0 } : null;
             store.replace('profile', message.profile);
             store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
+            if (app.loginLanguage !== undefined) store.set('prefs', 'language', app.loginLanguage);
             window.nexus.ready = true;
             break;
         case 'prefs':
@@ -571,21 +564,51 @@ store.subscribe((change) => {
 });
 
 
+const LOGIN_ERRORS = { network: 'LoginErrNetwork', rate_limited: 'LoginErrRate', auth_start_failed: 'LoginErrConfig', expired: 'LoginErrExpired', denied: 'LoginErrDenied' };
+
+// Anmeldeschirm vor dem Overlay. Die hier gewählte Sprache gilt, bis der Host seine Einstellungen schickt;
+// danach wird sie in die Einstellungen übernommen (siehe receive/init).
 async function showLoginGate() {
     return new Promise((resolve) => {
         const gate = document.getElementById('login-gate');
         const statusEl = gate.querySelector('.login-status');
         const btn = gate.querySelector('.login-btn');
+        const lang = gate.querySelector('.login-lang');
+        let state = { busy: false, status: '', error: false, failed: false };
+
+        const render = () => {
+            gate.querySelector('.login-title').textContent = t('LoginTitle');
+            gate.querySelector('.login-body').textContent = t('LoginBody');
+            gate.querySelector('.login-btn-label').textContent = t(state.failed && !state.busy ? 'LoginRetry' : 'LoginButton');
+            gate.querySelector('.login-note').innerHTML = `${icon('lock', 13)}<span>${t('LoginFooter')}</span>`;
+            gate.querySelector('.login-version').textContent = app.system.version ? `Overlay · v${app.system.version}` : 'Overlay';
+            lang.replaceChildren(...langButtons(app.loginLanguage ?? store.get('prefs', 'language') ?? 1, (value) => {
+                app.loginLanguage = value;
+                setLanguage(value);
+                render();
+            }));
+            btn.disabled = state.busy;
+            btn.classList.toggle('is-busy', state.busy);
+            statusEl.textContent = state.status ? t(state.status) : '';
+            statusEl.classList.toggle('is-error', state.error);
+        };
+        const set = (next) => {
+            state = { ...state, ...next };
+            render();
+        };
+
+        gate.querySelector('.login-mark').innerHTML = logo(44);
         gate.hidden = false;
         overlay.hidden = true;
+        render();
 
         btn.onclick = async () => {
-            btn.disabled = true;
-            statusEl.textContent = 'Opening Discord…';
-            statusEl.className = 'login-status';
+            set({ busy: true, status: 'LoginStarting', error: false });
+            let last = '';
             try {
-                const profile = await loginWithDiscord((s) => {
-                    statusEl.textContent = s === 'pending' ? 'Waiting for Discord login…' : s;
+                const profile = await loginWithDiscord((status) => {
+                    last = status;
+                    if (status === 'pending') set({ status: 'LoginWaiting' });
                 });
                 if (profile) {
                     storeProfile(profile);
@@ -593,17 +616,11 @@ async function showLoginGate() {
                     overlay.hidden = false;
                     renderTopbar();
                     resolve();
-                } else {
-                    statusEl.textContent = 'Sign-in cancelled or denied.';
-                    statusEl.className = 'login-status is-error';
-                    btn.disabled = false;
+                    return;
                 }
+                set({ busy: false, failed: true, error: true, status: LOGIN_ERRORS[last] ?? 'LoginErrDenied' });
             } catch (err) {
-                statusEl.textContent = err.message === 'rate_limited'
-                    ? 'Too many attempts. Please wait a minute.'
-                    : 'Could not reach the sign-in service.';
-                statusEl.className = 'login-status is-error';
-                btn.disabled = false;
+                set({ busy: false, failed: true, error: true, status: LOGIN_ERRORS[err.message] ?? 'LoginErrProtocol' });
             }
         };
     });
@@ -611,6 +628,8 @@ async function showLoginGate() {
 
 if (!bridge.hosted) {
     document.documentElement.classList.add('standalone');
+    // ?scene=0: ohne Platzhalter-Spielbild, die Seite bleibt durchsichtig wie im Host.
+    if (new URLSearchParams(location.search).get('scene') === '0') document.documentElement.classList.add('no-scene');
     bridge.attachMock(await createMock(receive));
     if (!getStoredProfile()) {
         await showLoginGate();

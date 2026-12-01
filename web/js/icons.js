@@ -25,6 +25,7 @@ const PATHS = {
     hide: '<path d="M4 4l16 16M9.9 5.4A9.6 9.6 0 0 1 12 5.2c5 0 8.5 4.5 9.5 6.8a12.6 12.6 0 0 1-2.6 3.6M6.3 7.3A12.4 12.4 0 0 0 2.5 12c1 2.3 4.5 6.8 9.5 6.8 1.3 0 2.5-.3 3.6-.8M9.8 9.9a3 3 0 0 0 4.3 4.2"/>',
     drag: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></g>',
     power: '<path d="M12 3.5v8M6.8 6.8a7.5 7.5 0 1 0 10.4 0"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
     key: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10.5h.01M10.5 10.5h.01M14 10.5h.01M17.5 10.5h.01M8 14h8"/>',
 };
 
@@ -39,4 +40,14 @@ export function logo(size = 30) {
 <path class="logo-ink" fill="currentColor" d="M17 8.3 23 15.8V47H17ZM23 15.8 47 47.8V55L23 25.5ZM41 17H47V47.8L41 39.8Z"/>
 <path class="logo-line" fill="none" stroke="var(--accent)" stroke-width="3.8" d="M7 40.200 25.800 28.800l10.500 5L47 26l11 7.300"/>
 </svg>`;
+}
+
+// Flaggen als SVG: Windows zeichnet Flaggen-Emoji nur als Buchstaben. Farben gehören zur Flagge, nicht zum Theme.
+export function flag(code) {
+    const body = code === 'de'
+        ? '<rect width="20" height="14" fill="#FFCE00"/><rect width="20" height="9.33" fill="#DD0000"/><rect width="20" height="4.67" fill="#000"/>'
+        : '<rect width="20" height="14" fill="#F2F2F2"/><path d="M0 0h20v2H0zM0 4h20v2H0zM0 8h20v2H0zM0 12h20v2H0z" fill="#B22234"/><rect width="9" height="8" fill="#3C3B6E"/>'
+            + '<g fill="#fff"><circle cx="2" cy="2" r=".55"/><circle cx="4.5" cy="2" r=".55"/><circle cx="7" cy="2" r=".55"/><circle cx="3.25" cy="4" r=".55"/><circle cx="5.75" cy="4" r=".55"/>'
+            + '<circle cx="2" cy="6" r=".55"/><circle cx="4.5" cy="6" r=".55"/><circle cx="7" cy="6" r=".55"/></g>';
+    return `<svg class="flag" viewBox="0 0 20 14" aria-hidden="true">${body}</svg>`;
 }

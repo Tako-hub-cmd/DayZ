@@ -144,7 +144,7 @@ export const TABS = [
             { title: 'CardSettings', group: 'GroupSettings', col: 2, rows: [
                 dropdown('Language', 'language', ['Deutsch', 'English'], { literal: true }),
                 dropdown('Scaling', 'scale', ['ScaleAuto', '100 %', '125 %', '150 %'], { literalFrom: 1 }),
-                toggle('ReduceMotion', 'reduceMotion', { hint: 'ReduceMotionHint' }), toggle('HighContrast', 'highContrast'), toggle('Grain', 'grain'),
+                toggle('ReduceMotion', 'reduceMotion', { hint: 'ReduceMotionHint' }), toggle('HighContrast', 'highContrast'),
                 dropdown('Backend', 'backend', ['Direct3D 11', 'Direct3D 12'], { literal: true }),
                 { kind: 'number', label: 'FrameLimit', path: 'fpsLimit', min: 30, max: 240, step: 10, unit: 'fps' },
             ].map(prefs) },

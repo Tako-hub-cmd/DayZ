@@ -46,7 +46,6 @@ export function applyTheme(prefs) {
     root.style.setProperty('--blur', `${Math.round((prefs.highContrast ? 0 : (prefs.blurStrength ?? 0.6)) * 26)}px`);
     root.classList.toggle('reduce-motion', Boolean(prefs.reduceMotion));
     root.classList.toggle('high-contrast', Boolean(prefs.highContrast));
-    root.classList.toggle('no-grain', prefs.grain === false || Boolean(prefs.highContrast));
     const scale = [0, 1, 1.25, 1.5][prefs.scale ?? 0] || 0;
     root.style.setProperty('--ui-scale', String(scale || 1));
 }

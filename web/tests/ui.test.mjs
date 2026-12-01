@@ -43,7 +43,10 @@ async function open(options = {}) {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, ...options });
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    // Im Browser steht ohne gespeichertes Discord-Profil der Anmeldeschirm vor dem Overlay.
+    if (!options.signedOut) await page.addInitScript(() => localStorage.setItem('nexus_discord_profile', JSON.stringify({ id: '1', username: 'tester', displayName: 'Tester' })));
     await page.goto(base);
+    if (options.signedOut) return page;
     await page.waitForFunction(() => window.nexus?.ready === true);
     await page.evaluate(() => document.fonts.ready);
     return page;
@@ -64,12 +67,37 @@ test('lädt ohne Fehler und kennt alle Texte', async () => {
     await page.close();
 });
 
-test('Kopfleiste ist oben am Bildschirm angedockt und volle Breite', async () => {
+test('Anmeldeschirm: übersetzt, Sprachwahl per Flagge, Fehler des Dienstes verständlich', async () => {
+    const page = await open({ signedOut: true });
+    await page.route('**/auth/start', (route) => route.fulfill({ status: 429, body: '' }));
+    await page.waitForSelector('#login-gate:not([hidden])');
+    assert.ok(await page.locator('#overlay').isHidden(), 'Overlay erst nach der Anmeldung');
+    assert.equal(await page.textContent('.login-btn-label'), 'Sign in with Discord');
+    assert.equal(await page.locator('.login-lang .flag').count(), 2, 'Flaggen als SVG statt Emoji');
+    await page.click('.login-lang [aria-label="Deutsch"]');
+    assert.equal(await page.textContent('.login-btn-label'), 'Mit Discord anmelden');
+    assert.equal(await page.getAttribute('.login-lang [aria-label="Deutsch"]', 'aria-checked'), 'true');
+    await page.click('.login-btn');
+    await page.waitForSelector('.login-status.is-error');
+    assert.equal(await page.textContent('.login-status'), 'Zu viele Versuche. Warte eine Minute.');
+    assert.equal(await page.textContent('.login-btn-label'), 'Erneut versuchen');
+    await page.screenshot({ path: path.join(shots, '00_anmeldung.png') });
+    assert.deepEqual(errors.filter((e) => !e.includes('429')), []);
+    errors.length = 0;
+    await page.close();
+});
+
+test('Kopfleiste schwebt oben über die Breite, rahmenlos, Hintergrund bleibt frei', async () => {
     const page = await open();
     const b = await box(page, '#topbar');
-    assert.equal(b.x, 0);
-    assert.equal(b.y, 0);
-    assert.equal(b.width, 1920);
+    assert.equal(b.x, 16);
+    assert.equal(b.y, 12);
+    assert.equal(b.width, 1920 - 32);
+    const look = await page.evaluate(() => {
+        const style = (sel, pseudo) => getComputedStyle(document.querySelector(sel), pseudo ?? null);
+        return { bar: style('#topbar').borderBottomWidth, win: style('#win').borderTopWidth, dim: style('#overlay', '::before').content, grain: style('#overlay', '::after').content };
+    });
+    assert.deepEqual(look, { bar: '0px', win: '0px', dim: 'none', grain: 'none' }, 'keine Rahmen, keine Abdunkelung, kein Korn');
     assert.ok(b.height >= 52 && b.height <= 68, `Höhe ${b.height}`);
     assert.equal(await page.locator('#tabs [role="tab"]').count(), 8);
     assert.ok(await page.locator('#topbar .logo svg').isVisible());
@@ -85,8 +113,8 @@ test('Tab-Fenster steht mittig und ist 2/5 kleiner als die frühere Karte', asyn
     assert.ok(Math.abs(b.width - 1123) <= 12, `Breite ${b.width}`);
     assert.ok(Math.abs(b.height - 586) <= 40, `Höhe ${b.height}`);
     assert.ok(Math.abs(b.x + b.width / 2 - 960) <= 1, 'waagerecht mittig');
-    const free = 1080 - top.height;
-    assert.ok(Math.abs(b.y + b.height / 2 - (top.height + free / 2)) <= 1, 'senkrecht mittig unter der Kopfleiste');
+    const above = top.y + top.height + 12;
+    assert.ok(Math.abs(b.y + b.height / 2 - (above + (1080 - above) / 2)) <= 1, 'senkrecht mittig unter der Kopfleiste');
     await page.close();
 });
 
@@ -288,7 +316,7 @@ test('Suche springt zur Einstellung und markiert sie', async () => {
     await settle(page);
     await page.keyboard.press('Control+K');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'search');
-    await page.keyboard.type('nebel');
+    await page.keyboard.type('fog');
     assert.ok(await page.locator('.search-results [role="option"]').first().isVisible());
     await page.keyboard.press('Enter');
     await settle(page);
@@ -344,10 +372,13 @@ test('Bewegung reduzieren und Partikel-Schalter halten die Partikel an', async (
 test('Sprache umschalten übersetzt die Oberfläche', async () => {
     const page = await open();
     await settle(page);
-    assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Spieler');
-    await page.evaluate(() => window.nexus.store.set('prefs', 'language', 1));
+    assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Players', 'Englisch ist Vorgabe');
+    assert.equal(await page.locator('#topbar .lang-switch .flag').count(), 2, 'Flaggen als SVG statt Emoji');
+    await page.click('#topbar .lang-switch [aria-label="Deutsch"]');
     await settle(page, 150);
-    assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Players');
+    assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Spieler');
+    assert.equal(await page.evaluate(() => window.nexus.store.get('prefs', 'language')), 0);
+    assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'set', store: 'prefs', path: 'language', value: 0 }, 'dem Host gemeldet');
     await page.close();
 });
 
@@ -399,6 +430,8 @@ test('Host: gemerkte Fensterposition, zurückgesetzte Einstellungen, Beenden', a
 
 test('Loot: Gegenstandsliste mit Suche, Zählern und Einzelauswahl', async () => {
     const page = await open();
+    // Die Erwartungen unten beziehen sich auf die deutschen Gegenstandsnamen.
+    await page.evaluate(() => window.nexus.store.set('prefs', 'language', 0));
     await page.click('#tabs [data-tab="loot"]');
     await page.waitForSelector('.item-row');
     const all = await page.evaluate(() => window.nexus.items());

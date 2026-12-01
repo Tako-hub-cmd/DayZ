@@ -23,13 +23,15 @@
     --warn: #FFB347;
     --line: rgb(255 255 255 / 0.06);
     --line-strong: rgb(255 255 255 / 0.14);
-    --surface: rgb(14 14 18 / 0.84);       /* Fenster, Kopfleiste */
+    --surface: rgb(14 14 18 / 0.76);       /* Fenster, Kopfleiste */
     --raised: rgb(255 255 255 / 0.035);     /* Karten */
     --control: rgb(255 255 255 / 0.06);     /* Felder, Knöpfe */
     --control-hover: rgb(255 255 255 / 0.10);
     --inset: rgb(0 0 0 / 0.28);             /* Eingabefelder */
 
-    --r-window: 16px;
+    --shadow-float: 0 18px 50px rgb(0 0 0 / 0.42), 0 2px 10px rgb(0 0 0 / 0.22);
+    --r-bar: 16px;
+    --r-window: 18px;
     --r-card: 12px;
     --r-control: 8px;
     --row: 34px;
@@ -70,10 +72,11 @@ kbd {
     color: var(--muted);
 }
 
-/* ---- Hintergrund: nur ohne Host sichtbar, damit die Glasflächen etwas zu brechen haben ---- */
+/* ---- Hintergrund: das Overlay selbst ist durchsichtig. Nur im Browser ohne Host steht ein Platzhalter für das
+   Spielbild dahinter (abschaltbar mit ?scene=0). ---- */
 #scene { position: fixed; inset: 0; display: none; }
-.standalone body { background: #050507; }
-.standalone #scene {
+.standalone:not(.no-scene) body { background: #050507; }
+.standalone:not(.no-scene) #scene {
     display: block;
     background:
         radial-gradient(50% 30% at 72% 58%, rgb(255 176 120 / 0.55), transparent 70%),
@@ -83,43 +86,28 @@ kbd {
 }
 #embers { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-/* ---- Overlay ---- */
+/* ---- Overlay: keine Abdunkelung, kein Korn, keine Rahmen. Das Spielbild bleibt unverändert sichtbar; nur Kopfleiste
+   und Fenster schweben als Glasflächen darüber und lösen sich über Schatten statt Linien vom Hintergrund. ---- */
 #overlay { position: fixed; inset: 0; transition: opacity 0.2s ease, visibility 0s; }
-#overlay::before {  /* dunkelt das Bild dahinter gleichmäßig ab */
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(120% 90% at 50% 45%, rgb(4 4 6 / 0.30), rgb(4 4 6 / 0.62));
-}
-#overlay::after {  /* feines Korn */
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.035;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-.no-grain #overlay::after { display: none; }
 #overlay.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s 0.2s; }
 
 /* ---- Kopfleiste ---- */
 #topbar {
     position: absolute;
-    inset: 0 0 auto 0;
+    inset: 12px 16px auto 16px;
     z-index: 3;
     height: 56px;
     display: flex;
     align-items: center;
-    gap: 20px;
-    padding: 0 20px;
+    gap: 18px;
+    padding: 0 10px 0 16px;
+    border-radius: var(--r-bar);
     background: var(--surface);
     backdrop-filter: blur(var(--blur)) saturate(140%);
-    border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow-float);
     transition: transform 0.3s var(--ease-out);
 }
-.is-hidden #topbar { transform: translateY(-100%); }
+.is-hidden #topbar { transform: translateY(calc(-100% - 16px)); }
 
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .logo { display: flex; color: var(--text); }
@@ -164,11 +152,11 @@ kbd {
 .tab-indicator::after {
     content: '';
     position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: -11px;
+    left: 14px;
+    right: 14px;
+    bottom: 3px;
     height: 2px;
-    border-radius: 2px 2px 0 0;
+    border-radius: 2px;
     background: var(--accent);
     box-shadow: 0 0 calc(12px * var(--glow)) var(--accent);
 }
@@ -201,20 +189,16 @@ kbd {
     right: 0;
     width: 340px;
     padding: 4px;
-    border: 1px solid var(--line-strong);
     border-radius: var(--r-card);
     background: rgb(18 18 23 / 0.98);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+    box-shadow: var(--shadow-float);
     color: var(--text);
     animation: pop-in 0.14s var(--ease-out);
 }
 .option-where { font-size: 10.5px; color: var(--muted); }
-.status { display: flex; gap: 16px; flex: none; }
-.stat { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; }
-.stat i { font-style: normal; color: var(--faint); }
-.stat b { font: 400 11px var(--font-mono); color: var(--muted); }
-.avatar { display: flex; align-items: center; gap: 8px; flex: none; }
-.avatar-initials { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--control); font: 700 13px var(--font-display); letter-spacing: 0.04em; }
+.avatar { display: flex; align-items: center; gap: 8px; flex: none; padding: 3px; border-radius: 50%; cursor: pointer; transition: background 0.16s; }
+.avatar:hover { background: var(--control); }
+.avatar-initials { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.55), rgb(var(--accent-rgb) / 0.18)); font: 700 13px var(--font-display); letter-spacing: 0.04em; }
 .avatar-role { font-size: 11px; color: var(--muted); }
 
 /* ---- Tab-Fenster ---- */
@@ -226,15 +210,14 @@ kbd {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid var(--line-strong);
     border-radius: var(--r-window);
     background: var(--surface);
     backdrop-filter: blur(calc(var(--blur) * 1.25)) saturate(140%);
-    box-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
-    transition: box-shadow 0.2s, border-color 0.2s;
+    box-shadow: var(--shadow-float);
+    transition: box-shadow 0.2s;
 }
 #overlay:not(.is-hidden) #win { animation: win-in 0.28s var(--ease-out); }
-#win.is-dragging { border-color: rgb(var(--accent-rgb) / 0.5); box-shadow: 0 34px 90px rgb(0 0 0 / 0.65); }
+#win.is-dragging { box-shadow: 0 30px 80px rgb(0 0 0 / 0.55), 0 0 calc(40px * var(--glow)) rgb(var(--accent-rgb) / calc(0.5 * var(--glow))); }
 @keyframes win-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
 
 .win-title { display: flex; align-items: center; gap: 10px; flex: none; height: 48px; padding: 0 10px 0 14px; cursor: grab; }
@@ -256,7 +239,7 @@ kbd {
 .cards::-webkit-scrollbar, .slot-list::-webkit-scrollbar { width: 6px; }
 .cards::-webkit-scrollbar-thumb, .slot-list::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--line-strong); }
 
-.win-foot { display: flex; align-items: center; gap: 16px; flex: none; height: 30px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--faint); }
+.win-foot { display: flex; align-items: center; gap: 16px; flex: none; height: 32px; padding: 0 18px 2px; font-size: 11px; color: var(--faint); }
 .foot-item { display: flex; align-items: center; gap: 6px; }
 .foot-sys { font: 400 10px var(--font-mono); }
 
@@ -401,10 +384,9 @@ kbd {
     position: fixed;
     z-index: 50;
     padding: 4px;
-    border: 1px solid var(--line-strong);
     border-radius: 10px;
     background: rgb(20 20 26 / 0.98);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+    box-shadow: var(--shadow-float);
     animation: pop-in 0.14s var(--ease-out);
 }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
@@ -549,7 +531,7 @@ kbd {
 .slot-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
 .slot-actions .btn { flex: 1 1 auto; justify-content: center; }
 .slot-actions .btn-primary { flex-basis: 100%; }
-.slot-head, .slot { display: grid; grid-template-columns: minmax(0, 1fr) 118px 44px 92px; align-items: center; gap: 8px; padding: 0 10px; }
+.slot-head, .slot { display: grid; grid-template-columns: minmax(0, 1fr) 108px 32px 84px; align-items: center; gap: 8px; padding: 0 10px; }
 .slot-head { height: 26px; font-size: 11px; color: var(--faint); }
 .slot-list { flex: 1; min-height: 0; overflow-y: auto; }
 .slot { height: 34px; border-radius: var(--r-control); cursor: pointer; transition: background 0.14s; }
@@ -570,14 +552,14 @@ kbd {
 
 /* ---- Meldungen und Dialoge ---- */
 #toasts { position: absolute; left: 0; right: 0; bottom: 30px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 9px; padding: 9px 16px 9px 13px; border: 1px solid var(--line-strong); border-radius: 22px; background: rgb(20 20 26 / 0.96); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); font-size: 12.5px; animation: toast-in 0.26s var(--ease-out); transition: opacity 0.3s, transform 0.3s; }
+.toast { display: flex; align-items: center; gap: 9px; padding: 9px 16px 9px 13px; border-radius: 22px; background: rgb(20 20 26 / 0.96); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); font-size: 12.5px; animation: toast-in 0.26s var(--ease-out); transition: opacity 0.3s, transform 0.3s; }
 .toast.is-leaving { opacity: 0; transform: translateY(6px); }
 .toast-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .tone-warn .toast-dot { background: var(--warn); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
-.scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(4 4 6 / 0.6); animation: fade 0.16s ease; }
+.scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(4 4 6 / 0.45); backdrop-filter: blur(3px); animation: fade 0.16s ease; }
 @keyframes fade { from { opacity: 0; } }
-.modal { display: flex; flex-direction: column; gap: 10px; width: 380px; padding: 20px; border: 1px solid var(--line-strong); border-radius: var(--r-window); background: rgb(20 20 26 / 0.98); box-shadow: 0 24px 70px rgb(0 0 0 / 0.6); animation: win-in 0.22s var(--ease-out); }
+.modal { display: flex; flex-direction: column; gap: 10px; width: 380px; padding: 22px; border-radius: var(--r-window); background: rgb(20 20 26 / 0.98); box-shadow: 0 24px 70px rgb(0 0 0 / 0.6); animation: win-in 0.22s var(--ease-out); }
 .modal h3 { margin: 0; font: 700 19px var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
 .modal p { margin: 0; color: var(--muted); font-size: 12.5px; }
 .modal .text { width: 100%; height: 32px; }
@@ -586,106 +568,100 @@ kbd {
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
 /* ---- Schmale Bildschirme ---- */
-@media (max-width: 1700px) {
-    .status .stat:last-child { display: none; }
-}
 @media (max-width: 1560px) {
     .tab-label, .brand-sub { display: none; }
     .tab { padding: 0 10px; }
     .tab-indicator::after { left: 8px; right: 8px; }
 }
 @media (max-width: 1340px) {
-    .status, .avatar-role, .top-label { display: none; }
-    #topbar { gap: 12px; padding: 0 12px; }
+    .avatar-role, .top-label { display: none; }
+    #topbar { gap: 12px; padding: 0 8px 0 12px; }
     .preview { width: 236px; }
     .slider { width: 96px; }
     .dropdown { width: 128px; }
     .keybind { width: 100px; }
 }
 
-/* ---- Discord Login Gate ---- */
+/* ---- Anmeldeschirm: schwebende Glaskarte über leicht abgedunkeltem, unscharfem Spielbild ---- */
 #login-gate {
     position: fixed;
     inset: 0;
     z-index: 100;
     display: grid;
     place-items: center;
-    background:
-        radial-gradient(50% 60% at 50% 40%, rgb(255 51 85 / 0.06), transparent 70%),
-        #07070a;
+    background: radial-gradient(42% 46% at 50% 48%, rgb(var(--accent-rgb) / 0.10), transparent 72%), rgb(4 4 6 / 0.38);
+    backdrop-filter: blur(6px) saturate(120%);
+    animation: fade 0.24s ease;
 }
 .login-card {
+    position: relative;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 48px 56px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-window);
-    background: rgb(14 14 18 / 0.96);
-    box-shadow: 0 32px 80px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
-    text-align: center;
-    min-width: 320px;
-    animation: win-in 0.28s var(--ease-out);
+    width: 392px;
+    padding: 30px 30px 18px;
+    border-radius: 22px;
+    background: var(--surface);
+    backdrop-filter: blur(calc(var(--blur) * 1.5)) saturate(150%);
+    box-shadow: var(--shadow-float), 0 0 120px rgb(var(--accent-rgb) / calc(0.35 * var(--glow)));
+    animation: win-in 0.36s var(--ease-out);
 }
-.login-logo {
-    font: 700 36px var(--font-display);
-    letter-spacing: 0.12em;
-    color: var(--text);
-}
-.login-sub {
-    font-size: 12px;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-    margin-bottom: 24px;
-}
+.login-head { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+.login-mark { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 16px; background: var(--raised); color: var(--text); }
+.login-brand { display: flex; flex-direction: column; gap: 2px; }
+.login-name { font: 700 26px/1 var(--font-display); letter-spacing: 0.24em; }
+.login-version { font: 400 10.5px var(--font-mono); color: var(--faint); }
+.login-title { margin: 0 0 6px; font: 600 19px var(--font-ui); letter-spacing: -0.005em; }
+.login-body { margin: 0 0 22px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .login-btn {
+    position: relative;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 10px;
-    padding: 11px 24px;
-    border: none;
-    border-radius: var(--r-control);
-    background: #5865F2;
+    height: 46px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #6873F5, #5865F2);
     color: #fff;
     font: 600 14px var(--font-ui);
-    cursor: pointer;
-    transition: background 0.15s, opacity 0.15s;
+    box-shadow: 0 8px 22px rgb(88 101 242 / 0.32);
+    transition: transform 0.16s var(--ease-out), box-shadow 0.2s, filter 0.16s;
 }
-.login-btn:hover { background: #4752c4; }
-.login-btn:disabled { opacity: 0.5; cursor: default; }
-.login-discord-icon { width: 20px; height: 20px; flex: none; }
-.login-status {
-    min-height: 18px;
-    font-size: 12px;
-    color: var(--muted);
-    margin-top: 4px;
-}
+.login-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 30px rgb(88 101 242 / 0.48); filter: brightness(1.06); }
+.login-btn:active:not(:disabled) { transform: translateY(0) scale(0.985); }
+.login-btn:disabled { cursor: default; }
+.login-btn.is-busy { filter: saturate(0.7) brightness(0.9); }
+.login-discord-icon { width: 21px; height: 21px; flex: none; }
+.login-spinner { display: none; width: 16px; height: 16px; border: 2px solid rgb(255 255 255 / 0.35); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.login-btn.is-busy .login-spinner { display: block; }
+.login-btn.is-busy .login-discord-icon { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.login-btn:focus-visible { outline: 2px solid rgb(255 255 255 / 0.75); outline-offset: 3px; }
+.login-status { min-height: 18px; margin: 12px 0 4px; font-size: 12px; line-height: 1.45; text-align: center; color: var(--muted); }
 .login-status.is-error { color: var(--warn); }
+.login-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
+.login-note { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--faint); }
+.login-note .icon { flex: none; }
 
-/* ---- Sprach-Switcher ---- */
-.lang-switch {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex: none;
-}
+/* ---- Sprachumschalter (Kopfleiste und Anmeldeschirm) ---- */
+.lang-switch { display: flex; align-items: center; gap: 2px; flex: none; padding: 3px; border-radius: 10px; background: var(--inset); }
 .lang-btn {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 24px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 7px;
     background: transparent;
-    font-size: 17px;
-    line-height: 1;
-    opacity: 0.4;
-    transition: opacity 0.15s, background 0.15s;
+    opacity: 0.45;
+    filter: saturate(0.6);
+    transition: opacity 0.15s, background 0.15s, filter 0.15s;
 }
-.lang-btn:hover { opacity: 0.75; background: var(--control); }
-.lang-btn.is-active { opacity: 1; background: var(--control); }
+.lang-btn:hover { opacity: 0.85; filter: none; }
+.lang-btn.is-active { opacity: 1; filter: none; background: var(--control-hover); }
+.flag { display: block; width: 20px; height: 14px; border-radius: 2.5px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1); }
 
 /* ---- Discord-Avatar (img) ---- */
 .avatar-img {
@@ -712,3 +688,4 @@ kbd {
 }
 .high-contrast .card, .high-contrast .dropdown, .high-contrast .keybind, .high-contrast .num-box, .high-contrast .btn, .high-contrast .toggle { box-shadow: inset 0 0 0 1px var(--line); }
 .high-contrast .popover, .high-contrast .modal, .high-contrast .search-results, .high-contrast .toast { background: #000; }
+.high-contrast #win, .high-contrast #topbar, .high-contrast .login-card, .high-contrast .popover, .high-contrast .modal { box-shadow: inset 0 0 0 1px var(--line-strong); }
