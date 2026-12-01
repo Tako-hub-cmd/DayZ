@@ -117,7 +117,7 @@ struct Profile {
 inline constexpr int kHotkeys = 4;  // Suche, nächster Tab, vorheriger Tab, Bewegung reduzieren
 
 struct Prefs {
-    int language = 0;  // 0 Deutsch, 1 Englisch
+    int language = 1;  // 0 Deutsch, 1 Englisch; Vorgabe Englisch
     int scale = 0;     // 0 automatisch, 1 = 100 %, 2 = 125 %, 3 = 150 %
     bool reduceMotion = false;
     bool highContrast = false;

@@ -24,12 +24,14 @@ add_executable(AnalyseOverlay WIN32
     src/core/Strings.cpp
     src/theme/Theme.cpp
     src/config/Config.cpp
+    src/auth/Auth.cpp
     src/stub/StubProvider.cpp
     src/assets/Icons.cpp
     src/assets/Effects.cpp
     src/assets/Fonts.cpp
     src/assets/Model.cpp
     src/platform/Window.cpp
+    src/platform/Net.cpp
     src/render/Scene.cpp
     src/render/Composition.cpp
     src/render/RendererFactory.cpp
@@ -46,15 +48,20 @@ add_executable(AnalyseOverlay WIN32
     src/ui/controls/Dropdown.cpp
     src/ui/controls/ColorField.cpp
     src/ui/controls/Containers.cpp
+    src/ui/controls/LangSwitch.cpp
     src/ui/screens/Shell.cpp
+    src/ui/screens/Login.cpp
     src/ui/screens/PreviewPanel.cpp
     src/ui/screens/ConfigTab.cpp
     res/app.manifest
 )
 
+# Adresse des Anmeldedienstes (Cloudflare Worker). Muss dessen PUBLIC_ORIGIN entsprechen; Secrets liegen nur dort.
+set(AUTH_ORIGIN "https://cherno-hub.com" CACHE STRING "Origin des Anmeldedienstes, ohne Schrägstrich am Ende")
+
 target_include_directories(AnalyseOverlay PRIVATE src ${CGLTF_INCLUDE_DIR})
-target_compile_definitions(AnalyseOverlay PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(AnalyseOverlay PRIVATE imgui::imgui nlohmann_json::nlohmann_json d3d11 d3d12 dxgi dxguid d3dcompiler dcomp dwmapi shell32 ole32 uuid)
+target_compile_definitions(AnalyseOverlay PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS AUTH_ORIGIN="${AUTH_ORIGIN}")
+target_link_libraries(AnalyseOverlay PRIVATE imgui::imgui nlohmann_json::nlohmann_json d3d11 d3d12 dxgi dxguid d3dcompiler dcomp dwmapi shell32 ole32 uuid winhttp)
 
 if(MSVC)
     target_compile_options(AnalyseOverlay PRIVATE /W4 /permissive- /utf-8 /fp:fast /Zi $<$<CONFIG:Release>:/O2>)

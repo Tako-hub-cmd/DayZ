@@ -15,7 +15,7 @@ const char* const kEn[] = {
 #undef X
 };
 
-Lang g_lang = Lang::De;
+Lang g_lang = Lang::En;
 
 }  // namespace
 

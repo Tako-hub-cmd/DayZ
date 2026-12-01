@@ -3,6 +3,7 @@
 #include <string>
 
 #include "assets/Model.h"
+#include "auth/Auth.h"
 #include "config/Config.h"
 #include "platform/Window.h"
 #include "render/IRenderer.h"
@@ -25,6 +26,9 @@ public:
     bool softwareRenderer() const override;
     float frameMs() const override { return frameMs_; }
     void prefsChanged() override { prefsDirty_ = true; }
+    void signIn() override;
+    void cancelSignIn() override;
+    void signOut() override;
 
 private:
     bool init();
@@ -34,6 +38,7 @@ private:
     void applyPrefs();
     void applyTheme();
     void applyScale();
+    void syncAuth();
     float effectiveScale() const;
     void log(const std::string& line);
     void fatal(core::S message, const std::string& detail);
@@ -44,6 +49,7 @@ private:
     assets::ModelData model_;
     stub::StubProvider provider_;
     std::unique_ptr<cfg::SlotStore> slots_;
+    std::unique_ptr<auth::Session> session_;  // Anmeldung über den eigenen Dienst
     ui::Ui ui_;
     ui::AppState state_;
     ui::Shell shell_;

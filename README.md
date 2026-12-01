@@ -3,8 +3,9 @@
 Frontend eines Desktop-Overlays in C++20: Fenster, Renderer, Design-System, eigene Control-Bibliothek,
 Layout, Ansichten, 3D-Viewport, Tastaturpfad und Konfigurationsdateien.
 
-**Nicht enthalten:** Datenquelle, Netzwerk, Anmeldung, Update-Mechanik. Die UI läuft ausschließlich mit
-`stub::StubProvider`, der feste Werte liefert. Es gibt keinen Code, der ein Spiel oder einen fremden Prozess liest.
+**Nicht enthalten:** Datenquelle, Update-Mechanik. Die UI läuft ausschließlich mit `stub::StubProvider`, der feste
+Werte liefert. Es gibt keinen Code, der ein Spiel oder einen fremden Prozess liest. Das einzige Netzwerk ist die
+Anmeldung (siehe unten).
 
 ## Voraussetzungen
 
@@ -35,6 +36,28 @@ build\Release\AnalyseOverlay.exe
 Release baut mit `/O2 /fp:fast /MT`, LTCG und PDB. Die Assets werden neben die EXE kopiert (`assets/`).
 Einstellungen und Slots liegen unter `%APPDATA%\AnalyseOverlay`.
 
+## Anmeldung
+
+Ohne Anmeldung zeigt die Anwendung nur den Anmeldeschirm. Die Anmeldung läuft über den eigenen Dienst
+(Cloudflare Worker `dayz-external-auth`); die Anwendung enthält weder Client Secret noch Bot-Token und sieht nie
+ein Discord-Token.
+
+1. `POST /auth/start` liefert Sitzung, Abfrage-Token und die Adresse der Anmeldeseite.
+2. Die Anwendung öffnet diese Adresse im Browser; der Dienst leitet zu Discord und tauscht den Code serverseitig.
+3. Die Anwendung fragt `POST /auth/poll` ab und erhält einmalig das geprüfte Profil (ID, Name).
+
+Die Adresse des Dienstes steht in der CMake-Variable `AUTH_ORIGIN` (Vorgabe `https://cherno-hub.com`) und muss
+dem `PUBLIC_ORIGIN` des Workers entsprechen. Beim Dienst einzurichten: Secret `DISCORD_CLIENT_SECRET`, Variable
+`PUBLIC_ORIGIN`, die Domain am Worker und im Discord Developer Portal die Redirect-URI `<AUTH_ORIGIN>/auth/callback`.
+
+Die Anmeldung gilt für die laufende Sitzung; nach einem Neustart wird erneut angemeldet. Die Sperre sitzt in der
+Anwendung selbst. Sie schützt keine Daten, die nicht vom Dienst kommen.
+
+## Sprache
+
+Vorgabe ist Englisch. Der Flaggenschalter in der Topbar und im Anmeldeschirm wechselt zwischen Englisch und
+Deutsch; die Wahl wird in `prefs.json` gespeichert.
+
 ## Projektbaum
 
 ```
@@ -51,14 +74,15 @@ src/
   theme/      Tokens.h, Theme.cpp (eingebaute Werte, JSON-Lader, Kontrast)
   data/       IDataProvider.h (Schnittstelle)
   stub/       StubProvider (einzige Implementierung, feste Werte)
+  auth/       Auth (Anmeldeablauf gegen den eigenen Dienst, plattformneutral)
   config/     Config.h/.cpp (versioniertes JSON, Schema-Prüfung, Migration, Slots)
   assets/     Icons (Vektordefinitionen), Effects (Atlas-Sprites), Fonts, Model
-  platform/   Window (Win32, DPI, Dateidialoge, Bildratenbegrenzer)
+  platform/   Window (Win32, DPI, Dateidialoge, Bildratenbegrenzer), Net (HTTPS über WinHTTP, Browserstart)
   render/     IRenderer.h, Scene, Composition, Dx11Renderer, Dx12Renderer
   ui/         Ui (Kern), TextEdit, Layout, AppState
     controls/ Controls.h und je Gruppe eine .cpp
     Options   Tabellen der Optionen je Tab (eine Quelle für Karten, Suche und Prüfung)
-    screens/  Shell (Topbar, Raster), PreviewPanel (Rechts-Panel), ConfigTab
+    screens/  Shell (Topbar, Raster), Login (Anmeldeschirm), PreviewPanel (Rechts-Panel), ConfigTab
   app/        App (verdrahtet die Schichten)
 tests/snapshot/  Headless-Prüfung der UI-Schicht mit Software-Rasterizer
 tools/make_model.py
@@ -97,7 +121,8 @@ Umschalten von Hochkontrast neu gelesen.
 ## Prüfstand
 
 `tests/snapshot` baut die UI-Schicht ohne Windows und zeichnet sie mit einem Software-Rasterizer. Der Lauf
-prüft Tab-Reihenfolge, Esc-Ebenen, Schema und Migration, Kontraste, Allokationen und CPU-Zeit und schreibt
+prüft Tab-Reihenfolge, Esc-Ebenen, Schema und Migration, Kontraste, Allokationen und CPU-Zeit, den Anmeldeschirm
+und den Anmeldeablauf gegen eine Attrappe des Dienstes und schreibt
 Bilder aller Tabs. Beispiele liegen in `docs/snapshots/`.
 
 ```sh

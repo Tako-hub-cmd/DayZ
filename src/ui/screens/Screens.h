@@ -60,6 +60,12 @@ private:
     int capture_ = -1;  // Hotkey, der gerade neu belegt wird
 };
 
+// Anmeldeschirm: einzige Ansicht, solange niemand angemeldet ist.
+class LoginScreen {
+public:
+    void draw(Ui& ui, AppState& state, ImVec2 display);
+};
+
 // Rahmen: Topbar mit Breadcrumb, Icon-Tabs, globaler Distanz, Suche und Avatar; darunter Raster und Rechts-Panel.
 class Shell {
 public:
@@ -73,6 +79,7 @@ private:
 
     PreviewPanel preview_;
     ConfigTab config_;
+    LoginScreen login_;
     bool reserved_ = false;
 };
 

@@ -3,12 +3,14 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <imgui.h>
 #include <imgui_impl_win32.h>
 #include <objbase.h>
 
 #include "assets/Fonts.h"
+#include "platform/Net.h"
 #include "theme/Tokens.h"
 
 namespace app {
@@ -41,6 +43,53 @@ std::string App::openJsonDialog() { return platform::openJsonDialog(window_.hand
 std::string App::saveJsonDialog(const std::string& suggestedName) { return platform::saveJsonDialog(window_.handle(), suggestedName); }
 const char* App::adapterName() const { return renderer_ ? renderer_->adapterName() : ""; }
 bool App::softwareRenderer() const { return renderer_ && renderer_->software(); }
+
+void App::signIn() {
+    if (session_) session_->start();
+}
+void App::cancelSignIn() {
+    if (session_) session_->cancel();
+}
+void App::signOut() {
+    if (session_) session_->signOut();
+}
+
+// Spiegelt den Stand der Anmeldung in den UI-Zustand. Die UI kennt weder Threads noch Netzwerk.
+void App::syncAuth() {
+    if (!session_) return;
+    const auth::Status s = session_->status();
+    ui::AuthView& v = state_.auth;
+    const ui::AuthPhase before = v.phase;
+    switch (s.phase) {
+        case auth::Phase::SignedOut: v.phase = ui::AuthPhase::SignedOut; break;
+        case auth::Phase::Starting: v.phase = ui::AuthPhase::Starting; break;
+        case auth::Phase::Waiting: v.phase = ui::AuthPhase::Waiting; break;
+        case auth::Phase::SignedIn: v.phase = ui::AuthPhase::SignedIn; break;
+        case auth::Phase::Failed: v.phase = ui::AuthPhase::Failed; break;
+    }
+    switch (s.error) {
+        case auth::Error::None: v.error = core::S::Empty; break;
+        case auth::Error::Network: v.error = core::S::LoginErrNetwork; break;
+        case auth::Error::NotConfigured: v.error = core::S::LoginErrConfig; break;
+        case auth::Error::RateLimited: v.error = core::S::LoginErrRate; break;
+        case auth::Error::Expired: v.error = core::S::LoginErrExpired; break;
+        case auth::Error::Denied: v.error = core::S::LoginErrDenied; break;
+        case auth::Error::Protocol: v.error = core::S::LoginErrProtocol; break;
+        case auth::Error::Browser: v.error = core::S::LoginErrBrowser; break;
+    }
+    if (v.phase == before) return;
+    if (v.phase == ui::AuthPhase::SignedIn) {
+        std::snprintf(v.name, sizeof(v.name), "%s", s.displayName.c_str());
+        std::snprintf(v.initials, sizeof(v.initials), "%s", auth::initials(s.displayName).c_str());
+        log("Angemeldet: " + s.username + " (" + s.userId + ")");
+        // Nach der Rückkehr aus dem Browser das Fenster wieder nach vorn holen.
+        SetForegroundWindow(static_cast<HWND>(window_.handle()));
+    } else {
+        v.name[0] = 0;
+        v.initials[0] = 0;
+        if (v.phase == ui::AuthPhase::Failed) log("Anmeldung fehlgeschlagen, Fehler " + std::to_string(static_cast<int>(s.error)));
+    }
+}
 
 float App::effectiveScale() const {
     static const float fixed[] = {1.0f, 1.25f, 1.5f};
@@ -166,6 +215,7 @@ bool App::init() {
     state_.slots = slots_.get();
     state_.data = &provider_;
     state_.services = this;
+    session_ = std::make_unique<auth::Session>(std::make_shared<platform::HttpsTransport>(AUTH_ORIGIN), AUTH_ORIGIN);
     applyPrefs();
 
     window_.onResize = [this](int w, int h) {
@@ -207,6 +257,8 @@ void App::frame() {
         }
     }
 
+    syncAuth();
+
     renderer_->newFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
@@ -234,6 +286,7 @@ void App::shutdown() {
         state_.prefs.windowMaximized = p.maximized;
     }
     if (!configDir_.empty()) cfg::savePrefs(prefsPath_, state_.prefs);
+    session_.reset();
     ui_.fx.release();
     renderer_.reset();
     if (imguiReady_) {

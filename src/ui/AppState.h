@@ -19,6 +19,9 @@ public:
     virtual bool softwareRenderer() const = 0;
     virtual float frameMs() const = 0;
     virtual void prefsChanged() = 0;  // Sprache, Theme, Skalierung oder Backend neu anwenden
+    virtual void signIn() = 0;        // Anmeldung starten (öffnet den Browser)
+    virtual void cancelSignIn() = 0;
+    virtual void signOut() = 0;
 };
 
 // Die sechs Tabs, 1:1 zu den Icon-Tabs der Topbar.
@@ -32,6 +35,16 @@ struct Notice {
     double time = -100.0;
 };
 
+// Stand der Anmeldung, von der Anwendung je Frame gespiegelt. Ohne SignedIn zeichnet die Shell nur den Anmeldeschirm.
+enum class AuthPhase { SignedOut, Starting, Waiting, SignedIn, Failed };
+
+struct AuthView {
+    AuthPhase phase = AuthPhase::SignedOut;
+    core::S error = core::S::Empty;  // Text zu Failed
+    char name[96] = "";              // Anzeigename aus dem Profil
+    char initials[12] = "";
+};
+
 // Gemeinsamer Zustand aller Ansichten.
 struct AppState {
     cfg::Profile profile;  // aktive Einstellungen
@@ -40,6 +53,7 @@ struct AppState {
     data::IDataProvider* data = nullptr;
     render::IViewport3D* viewport = nullptr;
     Services* services = nullptr;
+    AuthView auth;
     core::Vec3 modelMin, modelMax, modelHead;  // Hülle und Kopf des Vorschaumodells
 
     int tab = static_cast<int>(Tab::Players);
