@@ -80,3 +80,29 @@ endif()
 add_custom_command(TARGET AnalyseOverlay POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:AnalyseOverlay>/assets
     VERBATIM)
+
+# Host der Web-Oberfläche: WebView2 in einem durchsichtigen Vollbildfenster, lädt web/ und assets/ neben der EXE.
+find_package(unofficial-webview2 CONFIG REQUIRED)
+add_executable(NexusOverlay WIN32
+    src/host/WebMain.cpp
+    src/host/Session.cpp
+    src/config/Config.cpp
+    src/core/Strings.cpp
+    src/stub/StubProvider.cpp
+    res/app.manifest
+    res/app.rc
+)
+target_include_directories(NexusOverlay PRIVATE src)
+target_compile_definitions(NexusOverlay PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS NEXUS_VERSION="${PROJECT_VERSION}")
+target_link_libraries(NexusOverlay PRIVATE nlohmann_json::nlohmann_json unofficial::webview2::webview2 shell32 ole32 uuid)
+if(MSVC)
+    target_compile_options(NexusOverlay PRIVATE /W4 /permissive- /utf-8 /Zi $<$<CONFIG:Release>:/O2>)
+    target_link_options(NexusOverlay PRIVATE /DEBUG $<$<CONFIG:Release>:/LTCG /OPT:REF /OPT:ICF>)
+else()
+    target_compile_options(NexusOverlay PRIVATE -Wall -Wextra -municode)
+    target_link_options(NexusOverlay PRIVATE -municode -static)
+endif()
+add_custom_command(TARGET NexusOverlay POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:NexusOverlay>/assets
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/web $<TARGET_FILE_DIR:NexusOverlay>/web
+    VERBATIM)

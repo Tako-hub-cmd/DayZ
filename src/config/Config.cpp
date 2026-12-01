@@ -418,7 +418,11 @@ bool writeText(const std::string& path, const std::string& text) {
 }
 
 std::string formatTime(const fs::file_time_type& ft) {
+#if defined(__cpp_lib_chrono) && __cpp_lib_chrono >= 201907L
     const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(ft);
+#else  // libc++ kennt clock_cast nicht: über die aktuelle Zeit beider Uhren umrechnen
+    const auto sys = std::chrono::system_clock::now() + (ft - fs::file_time_type::clock::now());
+#endif
     const std::time_t tt = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(sys));
     std::tm tm{};
 #ifdef _WIN32

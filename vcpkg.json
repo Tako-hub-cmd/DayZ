@@ -5,9 +5,16 @@
   "dependencies": [
     {
       "name": "imgui",
-      "features": ["docking-experimental", "dx11-binding", "dx12-binding", "win32-binding", "freetype"]
+      "features": [
+        "docking-experimental",
+        "dx11-binding",
+        "dx12-binding",
+        "win32-binding",
+        "freetype"
+      ]
     },
     "nlohmann-json",
-    "cgltf"
+    "cgltf",
+    "webview2"
   ]
 }

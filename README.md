@@ -36,6 +36,23 @@ build\Release\AnalyseOverlay.exe
 Release baut mit `/O2 /fp:fast /MT`, LTCG und PDB. Die Assets werden neben die EXE kopiert (`assets/`).
 Einstellungen und Slots liegen unter `%APPDATA%\AnalyseOverlay`.
 
+### Web-Oberfläche (WebView2-Host)
+
+Derselbe Build erzeugt `build\Release\NexusOverlay.exe` (`src/host/WebMain.cpp`): ein randloses, durchsichtiges
+Vollbildfenster mit WebView2, das `web\index.html` aus dem Ordner der EXE lädt. Die Taste aus `overlayKey`
+(Vorgabe Einfg) blendet global ein und aus; ausgeblendet ist das Fenster versteckt und das WebView ruht.
+Voraussetzung ist die Microsoft Edge WebView2 Runtime. Ohne Windows lässt sich der Host zur Prüfung übersetzen:
+
+```sh
+python3 -m ziglang c++ -target x86_64-windows-gnu -std=c++20 -municode -Wl,--subsystem,windows \
+  -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN -I src -I <json> -I <webview2>/include -I <shim> \
+  src/host/WebMain.cpp src/host/Session.cpp src/config/Config.cpp src/core/Strings.cpp src/stub/StubProvider.cpp \
+  <webview2>/x64/WebView2Loader.dll.lib -lole32 -lshell32 -luuid -o NexusOverlay.exe
+```
+
+`<webview2>` ist `build/native` des NuGet-Pakets Microsoft.Web.WebView2; `<shim>` enthält ein `EventToken.h` mit
+`typedef struct EventRegistrationToken { __int64 value; } EventRegistrationToken;`, das MinGW fehlt.
+
 ## Anmeldung
 
 Ohne Anmeldung zeigt die Anwendung nur den Anmeldeschirm. Die Anmeldung läuft über den eigenen Dienst
