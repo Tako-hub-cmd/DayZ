@@ -25,10 +25,10 @@ const prefs = (row) => ({ ...row, store: 'prefs' });
 
 export const TABS = [
     {
-        id: 'players', name: 'TabPlayers', preview: 'model', columns: 2,
+        id: 'players', name: 'TabPlayers', preview: null, columns: 3,
         cards: [
             { title: 'CardBoxes', group: 'GroupBoxes', col: 0, rows: boxRows('players') },
-            { title: 'CardAccuracy', group: 'GroupAccuracy', col: 0, rows: [
+            { title: 'CardAccuracy', group: 'GroupAccuracy', col: 2, rows: [
                 toggle('LineOfSight', 'players.lineOfSight'), toggle('AliveOnly', 'players.aliveOnly'), toggle('ArmedOnly', 'players.armedOnly'),
                 colorToggle('TeamMark', 'players.teamMark', 'players.teamColor'),
             ] },
@@ -41,14 +41,14 @@ export const TABS = [
         ],
     },
     {
-        id: 'infected', name: 'TabInfected', preview: 'model', columns: 2,
+        id: 'infected', name: 'TabInfected', preview: null, columns: 3,
         cards: [
             { title: 'CardBoxes', group: 'GroupBoxes', col: 0, rows: boxRows('infected') },
             { title: 'CardElements', group: 'GroupElements', col: 1, rows: [
                 colorToggle('Skeleton', 'infected.skeleton', 'infected.skeletonColor'), colorToggle('TypeLabel', 'infected.typeLabel', 'infected.typeColor'),
                 colorToggle('HealthBar', 'infected.health', 'infected.healthColor'),
             ] },
-            { title: 'CardFilter', group: 'GroupFilter', col: 1, rows: [
+            { title: 'CardFilter', group: 'GroupFilter', col: 2, rows: [
                 { kind: 'chips', label: 'InfectedType', path: 'infected.types', items: ['TypeNormal', 'TypeRunner', 'TypeBrute', 'TypeScreamer'] },
                 toggle('AggressiveOnly', 'infected.aggressiveOnly'), slider('CountLimit', 'infected.limit', 1, 200, 1),
             ] },
@@ -92,13 +92,13 @@ export const TABS = [
         ],
     },
     {
-        id: 'aim', name: 'TabAim', preview: 'aim', columns: 2,
+        id: 'aim', name: 'TabAim', preview: null, columns: 3,
         cards: [
             { title: 'CardAimGeneral', group: 'GroupAimGeneral', col: 0, rows: [
                 toggle('AimActive', 'aim.enabled'), key('AimKey', 'aim.key'), dropdown('AimMode', 'aim.mode', ['AimModeHold', 'AimModeToggle']),
                 slider('FovRadius', 'aim.fovRadius', 20, 600, 10, 'px'), toggle('DrawFov', 'aim.drawFov'),
             ] },
-            { title: 'CardMovement', group: 'GroupMovement', col: 0, rows: [
+            { title: 'CardMovement', group: 'GroupMovement', col: 2, rows: [
                 slider('Smoothing', 'aim.smoothing', 1, 10, 0.1, '', { decimals: 1 }), slider('DeadZone', 'aim.deadZone', 0, 40, 1, 'px'),
                 slider('Delay', 'aim.delay', 0, 300, 10, 'ms'), slider('Jitter', 'aim.jitter', 0, 8, 0.5, 'px', { decimals: 1 }),
                 dropdown('Curve', 'aim.curve', ['CurveLinear', 'CurveEaseOut', 'CurveBezier']),

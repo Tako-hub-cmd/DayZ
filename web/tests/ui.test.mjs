@@ -503,64 +503,17 @@ test('Loot: Gegenstandsliste mit Suche, Zählern und Einzelauswahl', async () =>
     await page.close();
 });
 
-// Zählt die gezeichneten Pixel einer Zeichenfläche der Vorschau.
-const litPixels = (page, selector) => page.evaluate((sel) => {
-    const source = document.querySelector(sel);
-    if (!source || source.width === 0) return 0;
-    const probe = document.createElement('canvas');
-    probe.width = source.width;
-    probe.height = source.height;
-    const ctx = probe.getContext('2d');
-    ctx.drawImage(source, 0, 0);
-    const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
-    let count = 0;
-    for (let i = 3; i < data.length; i += 4) count += data[i] > 0 ? 1 : 0;
-    return count;
-}, selector);
-
-test('Vorschau zeigt ohne Modell eine Knochenfigur mit Box und Skelett', async () => {
+test('Ohne Figur-Vorschau: Players, Infected und Aim nutzen drei Kartenspalten, Radar behält seine Vorschau', async () => {
     const page = await open();
-    await settle(page, 700);
-    assert.equal(await page.evaluate(() => window.nexus.modelUrl()), '', 'kein Modell voreingestellt');
-    assert.equal(await litPixels(page, '.stage-gl'), 0, 'ohne Modell wird nichts in 3D gezeichnet');
-    const withAll = await litPixels(page, '.stage-fx');
-    assert.ok(withAll > 3000, `Figur, Box und Beschriftung sind gezeichnet (${withAll} Pixel)`);
-    // Alles abschalten: die Knochenfigur selbst bleibt als Stellvertreter sichtbar.
-    await page.evaluate(() => {
-        for (const key of ['boxes', 'skeleton', 'name', 'health', 'weapon', 'distanceLabel', 'headDot', 'snaplines']) window.nexus.store.set('profile', `players.${key}`, false);
-    });
-    await settle(page, 300);
-    const bare = await litPixels(page, '.stage-fx');
-    assert.ok(bare > 600 && bare < withAll, `nur die Knochenfigur (${bare} Pixel)`);
-    // Ziehen dreht die Figur: das Bild ändert sich.
-    const stage = await box(page, '.preview-stage');
-    const before = await page.locator('.stage-fx').screenshot();
-    await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(stage.x + stage.width / 2 + 90, stage.y + stage.height / 2, { steps: 5 });
-    await page.mouse.up();
+    for (const tab of ['players', 'infected', 'aim']) {
+        await page.click(`#tabs [data-tab="${tab}"]`);
+        await settle(page, 200);
+        assert.equal(await page.locator('#win .preview').count(), 0, `${tab}: keine Vorschau`);
+        assert.equal(await page.locator('#win .cards.cols-3 > .col > .card').count(), 3, `${tab}: drei Karten in drei Spalten`);
+    }
+    await page.click('#tabs [data-tab="radar"]');
     await settle(page, 200);
-    assert.notDeepEqual(await page.locator('.stage-fx').screenshot(), before, 'gedreht');
-    await page.close();
-});
-
-test('Vorbereitet für ein echtes Modell: nennt der Host eine GLB-Datei, wird sie geladen und trägt ihre eigenen Gelenke', async () => {
-    const page = await open();
-    await settle(page);
-    const parsed = await page.evaluate(async () => {
-        const { loadGlb } = await import('./js/glb.js');
-        const model = await loadGlb('../assets/models/operator.glb');
-        return { points: model.positions.length / 3, triangles: model.indices.length / 3, head: model.joints.head, named: model.named, height: model.max[1] - model.min[1] };
-    });
-    assert.equal(parsed.points, 254);
-    assert.equal(parsed.triangles, 448);
-    assert.equal(parsed.named, true, 'Gelenke kommen aus den Knoten des Modells');
-    assert.ok(Math.abs(parsed.head[1] - 1.67) < 0.01);
-    await page.evaluate(() => window.nexus.receive({ type: 'init', profile: window.nexus.store.snapshot('profile'), prefs: window.nexus.store.snapshot('prefs'), system: { model: 'operator.glb' } }));
-    await page.waitForFunction(() => window.nexus.modelLoaded() === true, null, { timeout: 5000 });
-    await settle(page, 300);
-    assert.ok(await page.evaluate(() => window.nexus.modelUrl().endsWith('assets/models/operator.glb')));
-    assert.ok(await litPixels(page, '.stage-gl') > 2000, 'das Modell wird in 3D gezeichnet');
+    assert.ok(await page.locator('#win .preview .preview-canvas').isVisible(), 'Radar zeichnet weiter');
     await page.close();
 });
 

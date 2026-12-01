@@ -10,7 +10,7 @@ import { clearProfile, getStoredProfile, loginWithDiscord, storeProfile } from '
 import { createMock } from './mock.js';
 import { CONFIG_SEARCH, TABS } from './options.js';
 import { createParticles } from './particles.js';
-import { createPreview, modelLoaded } from './preview.js';
+import { createPreview } from './preview.js';
 import { Store } from './store.js';
 import { applyTheme } from './theme.js';
 
@@ -40,7 +40,6 @@ const previewDeps = {
     tab: () => app.tab,
     slot: () => app.slots.find((s) => s.name === app.selectedSlot) ?? app.slots.find((s) => s.name === app.activeSlot) ?? null,
     activeSlot: () => app.activeSlot,
-    modelUrl: () => (app.system.model ? `../assets/models/${app.system.model}` : ''),  // leer: Knochenfigur statt Modell
     redraw: () => app.preview?.update(),
 };
 
@@ -586,7 +585,7 @@ function receive(message) {
 }
 
 const bridge = createBridge(receive);
-window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl, modelLoaded, items };
+window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, items };
 
 store.subscribe((change) => {
     if (change.origin === 'ui' && change.path !== '*') bridge.send({ type: 'set', store: change.store, path: change.path, value: change.value });

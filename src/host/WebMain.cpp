@@ -214,9 +214,7 @@ private:
             adapter += " " + toUtf8(browser);
             CoTaskMemFree(browser);
         }
-        // character.glb ersetzt die Knochenfigur, sobald es neben der EXE liegt.
-        const bool model = std::filesystem::exists(executableDirectory() + L"\\assets\\models\\character.glb");
-        session_ = std::make_unique<host::Session>(toUtf8(configDir_.c_str()), data_, *this, host::SystemInfo{adapter, NEXUS_VERSION, model ? "character.glb" : ""});
+        session_ = std::make_unique<host::Session>(toUtf8(configDir_.c_str()), data_, *this, host::SystemInfo{adapter, NEXUS_VERSION, ""});
         placeWindow();
         ShowWindow(hwnd_, SW_SHOW);
 
