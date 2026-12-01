@@ -171,6 +171,7 @@ struct Prefs {
     bool particles = true;
     float glowIntensity = 0.25f;  // 0..1
     float blurStrength = 0.6f;    // 0..1, Unschärfe der Glasflächen
+    float glassOpacity = 0.86f;   // 0.5..1, Deckkraft der Glasflächen; hält Text auf hellem Spielbild lesbar
     // Lage des Tab-Fensters in der Web-Oberfläche (CSS-Pixel); zentriert, solange es nicht verschoben wurde
     bool menuCentered = true;
     int menuX = 0, menuY = 0;

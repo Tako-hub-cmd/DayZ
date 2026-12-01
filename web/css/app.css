@@ -17,13 +17,15 @@
     --blur: 16px;
 
     --text: #EDEEF2;
-    --muted: #8D8E9B;
-    --faint: #5A5B68;
+    --muted: #A3A4B0;
+    --faint: #8A8B98;
+    --on-control: #C3C4CD;                 /* Nebentext auf Bedienfeldern, die das Glas aufhellen */
     --ok: #3DDC97;
     --warn: #FFB347;
     --line: rgb(255 255 255 / 0.06);
     --line-strong: rgb(255 255 255 / 0.14);
-    --surface: rgb(14 14 18 / 0.76);       /* Fenster, Kopfleiste */
+    --glass: 0.86;                          /* Deckkraft der Glasflächen, Einstellung glassOpacity */
+    --surface: rgb(14 14 18 / var(--glass)); /* Fenster, Kopfleiste */
     --raised: rgb(255 255 255 / 0.035);     /* Karten */
     --control: rgb(255 255 255 / 0.06);     /* Felder, Knöpfe */
     --control-hover: rgb(255 255 255 / 0.10);
@@ -69,7 +71,7 @@ kbd {
     border-radius: 5px;
     background: var(--control);
     font: 400 10px var(--font-mono);
-    color: var(--muted);
+    color: var(--on-control);
 }
 
 /* ---- Hintergrund: das Overlay selbst ist durchsichtig. Nur im Browser ohne Host steht ein Platzhalter für das
@@ -83,6 +85,11 @@ kbd {
         radial-gradient(40% 22% at 22% 70%, rgb(30 44 38 / 0.9), transparent 75%),
         radial-gradient(46% 26% at 60% 78%, rgb(22 34 30 / 0.95), transparent 75%),
         linear-gradient(180deg, #0a1120 0%, #1a2438 34%, #4b4156 54%, #7a584c 62%, #232b25 62.5%, #121812 100%);
+}
+.standalone.scene-snow:not(.no-scene) #scene {
+    background:
+        radial-gradient(40% 30% at 70% 30%, rgb(255 255 255 / 0.9), transparent 70%),
+        linear-gradient(180deg, #b9cde0 0%, #dfe8f0 45%, #f4f7f9 58%, #e6ecef 70%, #cfd8dd 100%);
 }
 #embers { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
@@ -232,7 +239,11 @@ kbd {
 .icon-btn:hover { background: var(--control); color: var(--text); }
 
 .win-body { display: flex; gap: 12px; flex: 1; min-height: 0; padding: 0 14px 12px; }
-.cards { display: grid; gap: 12px; flex: 1; min-width: 0; align-content: start; overflow-y: auto; overflow-x: hidden; }
+/* Spalten reichen bis an den unteren Rand: die letzte Karte jeder Spalte füllt den Rest, so enden alle Spalten bündig
+   mit der Vorschau. Ist der Inhalt höher als das Fenster, scrollt die Kartenfläche wie bisher. */
+.cards { display: grid; grid-template-rows: minmax(100%, auto); gap: 12px; flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+/* Spalten mit eigener Wachstumskarte (Slots) regeln ihre Höhe selbst. */
+.col:not(:has(.card-grow)) > .card:last-child { flex: 1 0 auto; }
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -430,9 +441,9 @@ kbd {
 .keybind[data-capturing] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border: 0; border-radius: 13px; background: var(--control); color: var(--muted); font-size: 12px; transition: background 0.16s, color 0.16s; }
+.chip { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; border: 0; border-radius: 13px; background: var(--control); color: var(--on-control); font-size: 12px; transition: background 0.16s, color 0.16s; }
 .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); transition: background 0.16s; }
-.chip-count { font: 400 10px var(--font-mono); color: var(--faint); }
+.chip-count { font: 400 10px var(--font-mono); color: var(--muted); }
 .chip:hover { background: var(--control-hover); color: var(--text); }
 .chip[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); }
 .chip[aria-pressed='true'] .chip-dot { background: var(--accent); }
@@ -478,7 +489,7 @@ kbd {
 .hit { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12.5px; }
 .hit-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hit-dist { font: 400 10.5px var(--font-mono); color: var(--muted); }
-.tier { width: 24px; padding: 1px 0; border-radius: 5px; background: var(--control); font: 400 10px var(--font-mono); text-align: center; color: var(--muted); }
+.tier { width: 24px; padding: 1px 0; border-radius: 5px; background: var(--control); font: 400 10px var(--font-mono); text-align: center; color: var(--on-control); }
 .tier-4, .tier-5 { background: var(--accent-soft); color: var(--text); }
 .sky {
     position: relative;
@@ -540,7 +551,7 @@ kbd {
 .slot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .slot.is-loaded .slot-name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
 .slot-date, .slot-schema { font: 400 10.5px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.slot-status { font-size: 11.5px; }
+.slot-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
 .slot-status.ok { color: var(--ok); }
 .slot-status.warn { color: var(--warn); }
 .profile { display: flex; align-items: center; gap: 12px; padding: 4px 0 12px; }
@@ -573,13 +584,28 @@ kbd {
     .tab { padding: 0 10px; }
     .tab-indicator::after { left: 8px; right: 8px; }
 }
-@media (max-width: 1340px) {
-    .avatar-role, .top-label { display: none; }
-    #topbar { gap: 12px; padding: 0 8px 0 12px; }
+/* Bis 1600 px (auch Full HD mit 125-150 % Skalierung): Fenster breiter im Verhältnis, Bedienelemente schmaler,
+   Zeilenhinweise weg, damit die Beschriftungen nicht abgeschnitten werden. */
+@media (max-width: 1600px) {
+    #win { width: min(calc(100vw - 48px), 980px); }
     .preview { width: 236px; }
     .slider { width: 96px; }
     .dropdown { width: 128px; }
     .keybind { width: 100px; }
+    .text { width: 132px; }
+    .row-hint { display: none; }
+    .slot-head, .slot { grid-template-columns: minmax(0, 1fr) 100px 64px; }
+    .slot-head span:nth-child(3), .slot-schema { display: none; }
+    .accent-presets { gap: 5px; }
+    .accent-presets button { width: 14px; height: 14px; }
+}
+/* Niedrige Bildschirme: das Fenster nutzt die freie Höhe unter der Kopfleiste, statt auf 500 px zu schrumpfen. */
+@media (max-height: 900px) {
+    #win { height: min(calc(100vh - 112px), 640px); }
+}
+@media (max-width: 1340px) {
+    .avatar-role, .top-label { display: none; }
+    #topbar { gap: 12px; padding: 0 8px 0 12px; }
 }
 
 /* ---- Anmeldeschirm: schwebende Glaskarte über leicht abgedunkeltem, unscharfem Spielbild ---- */

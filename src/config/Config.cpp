@@ -548,6 +548,12 @@ LoadResult parsePrefs(const std::string& text, Prefs& out) {
         if (!(blur >= 0.0f && blur <= 1.0f)) return fail(LoadStatus::Invalid, "blurStrength");
         p.blurStrength = blur;
     }
+    if (j.contains("glassOpacity")) {
+        if (!j["glassOpacity"].is_number()) return fail(LoadStatus::Invalid, "glassOpacity");
+        const float glass = j["glassOpacity"].get<float>();
+        if (!(glass >= 0.5f && glass <= 1.0f)) return fail(LoadStatus::Invalid, "glassOpacity");
+        p.glassOpacity = glass;
+    }
     if (!boolean("menuCentered", p.menuCentered) || !integer("menuX", p.menuX, -100000, 100000) || !integer("menuY", p.menuY, -100000, 100000)) return fail(LoadStatus::Invalid, "menu");
     out = p;
     return {};
@@ -571,6 +577,7 @@ std::string serializePrefs(const Prefs& p) {
     // Auf drei Stellen runden, damit 0.6f nicht als 0.6000000238 in der Datei steht.
     j["glowIntensity"] = std::round(static_cast<double>(p.glowIntensity) * 1000.0) / 1000.0;
     j["blurStrength"] = std::round(static_cast<double>(p.blurStrength) * 1000.0) / 1000.0;
+    j["glassOpacity"] = std::round(static_cast<double>(p.glassOpacity) * 1000.0) / 1000.0;
     j["menuCentered"] = p.menuCentered;
     j["menuX"] = p.menuX;
     j["menuY"] = p.menuY;

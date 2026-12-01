@@ -138,6 +138,9 @@ int main() {
         send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "glowIntensity"}, {"value", 0.4}});
         send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "blurStrength"}, {"value", 0.35}});
         check(session.prefs().hotkeys[1] == "F7" && session.prefs().hotkeys[0] == "F3" && session.prefs().glowIntensity == 0.4f && session.prefs().blurStrength == 0.35f, "set erreicht Listenelemente und Kommazahlen");
+        send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "glassOpacity"}, {"value", 0.9}});
+        out = send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "glassOpacity"}, {"value", 0.2}});
+        check(session.prefs().glassOpacity == 0.9f && find(out, "prefs") != nullptr && (*find(out, "prefs"))["prefs"]["glassOpacity"] == 0.9, "Glas-Deckkraft: 0,5 bis 1, zu durchsichtig wird abgelehnt");
         out = send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "accentColor"}, {"value", "rot"}});
         check(find(out, "prefs") != nullptr && (*find(out, "prefs"))["prefs"]["accentColor"] == "#00E5FF" && session.prefs().accentColor == cfg::rgb(0x00E5FF), "ungültige Einstellung wird abgelehnt und zurückgesetzt");
         out = send(session, {{"type", "set"}, {"store", "sonstwo"}, {"path", "x"}, {"value", 1}});

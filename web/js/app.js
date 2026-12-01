@@ -517,12 +517,13 @@ function receive(message) {
             // Gemerkte Lage des Fensters, bevor gezeichnet wird.
             app.position = message.prefs.menuCentered === false ? { x: message.prefs.menuX ?? 0, y: message.prefs.menuY ?? 0 } : null;
             store.replace('profile', message.profile);
-            store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
+            store.replace('prefs', { blurStrength: 0.6, glassOpacity: 0.86, ...message.prefs });
             if (app.loginLanguage !== undefined) store.set('prefs', 'language', app.loginLanguage);
             window.nexus.ready = true;
+            app.loginRender?.();
             break;
         case 'prefs':
-            store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
+            store.replace('prefs', { blurStrength: 0.6, glassOpacity: 0.86, ...message.prefs });
             break;
         case 'profile':
             store.replace('profile', message.profile);
@@ -583,8 +584,12 @@ async function showLoginGate() {
             gate.querySelector('.login-note').innerHTML = `${icon('lock', 13)}<span>${t('LoginFooter')}</span>`;
             gate.querySelector('.login-version').textContent = app.system.version ? `Overlay · v${app.system.version}` : 'Overlay';
             lang.replaceChildren(...langButtons(app.loginLanguage ?? store.get('prefs', 'language') ?? 1, (value) => {
-                app.loginLanguage = value;
-                setLanguage(value);
+                // Vor der Verbindung zum Host merken, danach direkt in die Einstellungen.
+                if (window.nexus.ready) store.set('prefs', 'language', value);
+                else {
+                    app.loginLanguage = value;
+                    setLanguage(value);
+                }
                 render();
             }));
             btn.disabled = state.busy;
@@ -600,6 +605,7 @@ async function showLoginGate() {
         gate.querySelector('.login-mark').innerHTML = logo(44);
         gate.hidden = false;
         overlay.hidden = true;
+        app.loginRender = render;
         render();
 
         btn.onclick = async () => {
@@ -614,6 +620,7 @@ async function showLoginGate() {
                     storeProfile(profile);
                     gate.hidden = true;
                     overlay.hidden = false;
+                    app.loginRender = null;
                     renderTopbar();
                     resolve();
                     return;
@@ -628,12 +635,16 @@ async function showLoginGate() {
 
 if (!bridge.hosted) {
     document.documentElement.classList.add('standalone');
-    // ?scene=0: ohne Platzhalter-Spielbild, die Seite bleibt durchsichtig wie im Host.
-    if (new URLSearchParams(location.search).get('scene') === '0') document.documentElement.classList.add('no-scene');
+    // ?scene=0: ohne Platzhalter-Spielbild, die Seite bleibt durchsichtig wie im Host. ?scene=snow: helles Bild zum Prüfen der Lesbarkeit.
+    const scene = new URLSearchParams(location.search).get('scene');
+    if (scene === '0') document.documentElement.classList.add('no-scene');
+    if (scene === 'snow') document.documentElement.classList.add('scene-snow');
     bridge.attachMock(await createMock(receive));
-    if (!getStoredProfile()) {
-        await showLoginGate();
-    }
 }
+// Erst verbinden, dann anmelden: so kennt der Anmeldeschirm Version und gespeicherte Sprache. Das Overlay bleibt bis zur
+// Anmeldung verborgen.
+const signIn = !bridge.hosted && !getStoredProfile();
+if (signIn) overlay.hidden = true;
 bridge.send({ type: 'ready' });
 loadItems('../assets/data/items.json').then(refresh);
+if (signIn) await showLoginGate();

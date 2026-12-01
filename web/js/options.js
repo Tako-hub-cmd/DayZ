@@ -137,6 +137,7 @@ export const TABS = [
             { title: 'CardAppearance', group: 'GroupAppearance', col: 1, rows: [
                 { kind: 'accent', label: 'AccentColor', path: 'accentColor' }, toggle('Particles', 'particles'),
                 slider('GlowIntensity', 'glowIntensity', 0, 100, 5, '%', { scale: 100 }), slider('BlurStrength', 'blurStrength', 0, 100, 5, '%', { scale: 100 }),
+                slider('GlassOpacity', 'glassOpacity', 50, 100, 5, '%', { scale: 100 }),
             ].map(prefs) },
             { title: 'CardHotkeys', group: 'GroupHotkeys', col: 1, rows: [
                 key('HotkeySearch', 'hotkeys.0'), key('HotkeyNext', 'hotkeys.1'), key('HotkeyPrev', 'hotkeys.2'), key('HotkeyMotion', 'hotkeys.3'),

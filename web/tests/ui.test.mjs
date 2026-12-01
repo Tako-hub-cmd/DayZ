@@ -73,6 +73,8 @@ test('Anmeldeschirm: übersetzt, Sprachwahl per Flagge, Fehler des Dienstes vers
     await page.waitForSelector('#login-gate:not([hidden])');
     assert.ok(await page.locator('#overlay').isHidden(), 'Overlay erst nach der Anmeldung');
     assert.equal(await page.textContent('.login-btn-label'), 'Sign in with Discord');
+    await page.waitForFunction(() => window.nexus?.ready === true);
+    assert.equal(await page.textContent('.login-version'), 'Overlay · v0.9.3', 'Version schon vor der Anmeldung');
     assert.equal(await page.locator('.login-lang .flag').count(), 2, 'Flaggen als SVG statt Emoji');
     await page.click('.login-lang [aria-label="Deutsch"]');
     assert.equal(await page.textContent('.login-btn-label'), 'Mit Discord anmelden');
@@ -549,6 +551,63 @@ test('Vorbereitet für ein echtes Modell: nennt der Host eine GLB-Datei, wird si
     await settle(page, 300);
     assert.ok(await page.evaluate(() => window.nexus.modelUrl().endsWith('assets/models/operator.glb')));
     assert.ok(await litPixels(page, '.stage-gl') > 2000, 'das Modell wird in 3D gezeichnet');
+    await page.close();
+});
+
+test('Kleine Bildschirme und Skalierung: nichts abgeschnitten, Slot-Liste sichtbar', async () => {
+    // 1280 x 720 entspricht Full HD bei 150 %, 1536 x 864 bei 125 %.
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1536, height: 864 }]) {
+        const page = await open({ viewport });
+        for (const tab of TABS) {
+            await page.click(`#tabs [data-tab="${tab}"]`);
+            await settle(page, 150);
+            const cut = await page.evaluate(() => [...document.querySelectorAll('#win .row-name, #win .card-title, #win .slot-name')]
+                .filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+            assert.deepEqual(cut, [], `${viewport.width}x${viewport.height} ${tab}: abgeschnitten`);
+        }
+        const list = await box(page, '.slot-list');
+        assert.ok(list.height >= 60, `${viewport.width}x${viewport.height}: Slot-Liste ${list.height}px hoch`);
+        await page.close();
+    }
+});
+
+// Kontrast jedes sichtbaren Texts gegen alle durchscheinenden Schichten darüber, auf einem gedachten Spielbild.
+function contrasts(backdrop) {
+    const parse = (s) => {
+        let m = s.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+        if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+        m = s.match(/color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/);
+        return m ? [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]] : [0, 0, 0, 0];
+    };
+    const over = (top, bottom) => [0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3]));
+    const lum = (c) => {
+        const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const out = [];
+    for (const el of document.querySelectorAll('#topbar *, #win *')) {
+        const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('');
+        const r = el.getBoundingClientRect();
+        if (!text || r.width === 0 || el.closest('[hidden], [aria-disabled="true"], :disabled')) continue;
+        const chain = [];
+        for (let n = el; n && n !== document.body; n = n.parentElement) chain.unshift(n);
+        const bg = chain.reduce((under, n) => over(parse(getComputedStyle(n).backgroundColor), under), backdrop);
+        const [a, b] = [lum(over(parse(getComputedStyle(el).color), bg)), lum(bg)].sort((x, y) => y - x);
+        out.push({ where: `${el.className || el.tagName} "${text.slice(0, 20)}"`, ratio: (a + 0.05) / (b + 0.05) });
+    }
+    return out;
+}
+
+test('Kontrast: auf dunklem Spielbild jeder Text ≥ 4,5:1, auf grellem Schnee ≥ 3,5:1', async () => {
+    const page = await open();
+    for (const tab of TABS) {
+        await page.click(`#tabs [data-tab="${tab}"]`);
+        await settle(page, 150);
+        for (const [backdrop, min] of [[[10, 17, 32], 4.5], [[240, 244, 247], 3.5]]) {
+            const weak = (await page.evaluate(contrasts, backdrop)).filter((c) => c.ratio < min);
+            assert.deepEqual(weak.map((c) => `${tab}: ${c.where} ${c.ratio.toFixed(2)}`), [], `Kontrast unter ${min}:1`);
+        }
+    }
     await page.close();
 });
 
