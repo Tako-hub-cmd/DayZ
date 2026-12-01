@@ -31,7 +31,7 @@ export async function createMock(receive) {
                 type: 'init', profile: defaults.profile, prefs: { ...defaults.prefs, activeSlot: active, blurStrength: 0.6 }, slots: structuredClone(slots), activeSlot: active,
                 user: { name: 'Operator 01', initials: 'KR', id: '4F2A-9C1E', role: 'RoleAdmin', since: '2026-02-14' },
                 stats: [['StatSessions', '142'], ['StatPlaytime', '318,4 h'], ['StatLastSession', '2 h 14 min'], ['StatConfigs', String(slots.length)], ['StatLastChange', '2026-11-28 14:02'], ['StatVersion', '0.9.3']],
-                system: { adapter: 'Chromium (Browser-Vorschau)', frameMs: 1.2, version: '0.9.3', model: 'character.glb', maps: ['Chernarus+', 'Livonia', 'Sakhal', 'Namalsk', 'Deer Isle', 'Esseker', 'Takistan', 'Banov'], loot: LOOT },
+                system: { adapter: 'Chromium (Browser-Vorschau)', frameMs: 1.2, version: '0.9.3', maps: ['Chernarus+', 'Livonia', 'Sakhal', 'Namalsk', 'Deer Isle', 'Esseker', 'Takistan', 'Banov'], loot: LOOT },
             });
         } else if (message.type === 'slot') {
             const slot = slots.find((s) => s.name === message.name);

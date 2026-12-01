@@ -8,7 +8,7 @@ import { icon, logo } from './icons.js';
 import { createMock } from './mock.js';
 import { CONFIG_SEARCH, TABS } from './options.js';
 import { createParticles } from './particles.js';
-import { createPreview } from './preview.js';
+import { createPreview, modelLoaded } from './preview.js';
 import { Store } from './store.js';
 import { applyTheme } from './theme.js';
 
@@ -17,7 +17,7 @@ const overlay = document.getElementById('overlay'), topbar = document.getElement
 const particles = createParticles(document.getElementById('embers'));
 const app = {
     tab: 'players', group: {}, slots: [], activeSlot: '', selectedSlot: '', user: null, stats: [], visible: true, position: null,
-    system: { adapter: '', frameMs: 0, version: '', maps: [], loot: [], model: 'character.glb' },
+    system: { adapter: '', frameMs: 0, version: '', maps: [], loot: [], model: '' },
     live: [], topLive: [], preview: null, modal: null,
 };
 
@@ -57,7 +57,7 @@ const previewDeps = {
     loot: lootStats,
     slot: () => app.slots.find((s) => s.name === app.selectedSlot) ?? app.slots.find((s) => s.name === app.activeSlot) ?? null,
     activeSlot: () => app.activeSlot,
-    modelUrl: () => `../assets/models/${app.system.model || 'character.glb'}`,
+    modelUrl: () => (app.system.model ? `../assets/models/${app.system.model}` : ''),  // leer: Knochenfigur statt Modell
     redraw: () => app.preview?.update(),
 };
 
@@ -525,7 +525,7 @@ function receive(message) {
 }
 
 const bridge = createBridge(receive);
-window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl };
+window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl, modelLoaded };
 
 store.subscribe((change) => {
     if (change.origin === 'ui' && change.path !== '*') bridge.send({ type: 'set', store: change.store, path: change.path, value: change.value });

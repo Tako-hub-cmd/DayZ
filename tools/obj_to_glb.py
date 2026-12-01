@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Wandelt ein OBJ-Modell in GLB für die Vorschau um.
 
-    python3 tools/obj_to_glb.py modell.obj assets/models/character.glb [--height 1.8] [--turn 0]
+    python3 tools/obj_to_glb.py modell.obj assets/models/character.glb [--height 1.8] [--turn 0] [--joints gelenke.json]
 
 Übernommen werden Punkte, Dreiecke und – falls vorhanden – die Farben an den Punkten ("v x y z r g b").
 Das Modell wird auf die angegebene Höhe (Meter) skaliert, auf den Boden gestellt (y = 0) und um die Hochachse
 zentriert. --turn dreht es in 90-Grad-Schritten um die Hochachse, falls es nicht nach vorn (+Z) schaut.
+
+Hat das Modell keine Knochen, schätzt die Vorschau die Gelenke aus der Körperform. Für eine Figur in einer
+Pose (angewinkelter Arm, Gegenstand in der Hand) ist das zu ungenau: --joints nimmt eine JSON-Datei
+{"joints": {"head": [x, y, z], ...}} in Metern des fertigen Modells und legt sie als Knoten "j_<name>" ab.
+Namen: head, neck, chest, hips sowie l_/r_ shoulder, elbow, hand, hip, knee, foot.
 """
 import argparse, json, struct, sys
 
@@ -14,6 +19,7 @@ parser.add_argument("source")
 parser.add_argument("target")
 parser.add_argument("--height", type=float, default=1.8)
 parser.add_argument("--turn", type=int, default=0, choices=[0, 90, 180, 270])
+parser.add_argument("--joints")
 args = parser.parse_args()
 
 points, colors, indices = [], [], []
@@ -58,9 +64,11 @@ if has_color:
     attributes["COLOR_0"] = 1
 views.append({"buffer": 0, "byteOffset": len(position_bytes) + len(color_bytes), "byteLength": len(index_bytes), "target": 34963})
 accessors.append({"bufferView": len(views) - 1, "componentType": 5125, "count": len(indices), "type": "SCALAR"})
+joints = json.load(open(args.joints, encoding="utf-8"))["joints"] if args.joints else {}
 document = {
     "asset": {"version": "2.0", "generator": "tools/obj_to_glb.py"},
-    "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "Body", "mesh": 0}],
+    "scene": 0, "scenes": [{"nodes": list(range(1 + len(joints)))}],
+    "nodes": [{"name": "Body", "mesh": 0}] + [{"name": f"j_{name}", "translation": position} for name, position in joints.items()],
     "meshes": [{"name": "Body", "primitives": [{"attributes": attributes, "indices": len(accessors) - 1, "mode": 4}]}],
     "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(binary)}],
 }
@@ -71,4 +79,4 @@ with open(args.target, "wb") as out:
     out.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(binary)))
     out.write(struct.pack("<I4s", len(text), b"JSON") + text)
     out.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
-print(f"{len(placed)} Punkte, {len(indices) // 3} Dreiecke, Farben: {'ja' if has_color else 'nein'}, Höhe {args.height} m -> {args.target}")
+print(f"{len(placed)} Punkte, {len(indices) // 3} Dreiecke, Farben: {'ja' if has_color else 'nein'}, Gelenke: {len(joints)}, Höhe {args.height} m -> {args.target}")

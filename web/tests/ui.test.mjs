@@ -397,49 +397,64 @@ test('Host: gemerkte Fensterposition, zurückgesetzte Einstellungen, Beenden', a
     await page.close();
 });
 
-test('Vorschau lädt das eigene Modell mit Farben; ohne Knochen werden die Gelenke geschätzt', async () => {
+// Zählt die gezeichneten Pixel einer Zeichenfläche der Vorschau.
+const litPixels = (page, selector) => page.evaluate((sel) => {
+    const source = document.querySelector(sel);
+    if (!source || source.width === 0) return 0;
+    const probe = document.createElement('canvas');
+    probe.width = source.width;
+    probe.height = source.height;
+    const ctx = probe.getContext('2d');
+    ctx.drawImage(source, 0, 0);
+    const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4) count += data[i] > 0 ? 1 : 0;
+    return count;
+}, selector);
+
+test('Vorschau zeigt ohne Modell eine Knochenfigur mit Box und Skelett', async () => {
     const page = await open();
-    await settle(page, 600);
-    const model = await page.evaluate(async () => {
-        const { loadGlb } = await import('./js/glb.js');
-        const own = await loadGlb('../assets/models/character.glb'), fallback = await loadGlb('../assets/models/operator.glb');
-        const lit = (() => {  // zeichnet die Vorschau etwas Farbiges?
-            const gl = document.querySelector('.stage-gl');
-            const probe = document.createElement('canvas');
-            probe.width = gl.width;
-            probe.height = gl.height;
-            const ctx = probe.getContext('2d');
-            ctx.drawImage(gl, 0, 0);
-            const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
-            let count = 0;
-            for (let i = 3; i < data.length; i += 4) count += data[i] > 0 ? 1 : 0;
-            return count;
-        })();
-        return {
-            points: own.positions.length / 3, triangles: own.indices.length / 3, colors: own.colors ? own.colors.length / 3 : 0, estimated: own.estimated,
-            height: own.max[1] - own.min[1], joints: own.joints, floor: own.floor, fallbackFloor: fallback.floor, maxColor: own.colors ? Math.max(...own.colors) : 0,
-            fallbackColors: fallback.colors, fallbackEstimated: fallback.estimated, used: window.nexus.modelUrl(), lit,
-        };
+    await settle(page, 700);
+    assert.equal(await page.evaluate(() => window.nexus.modelUrl()), '', 'kein Modell voreingestellt');
+    assert.equal(await litPixels(page, '.stage-gl'), 0, 'ohne Modell wird nichts in 3D gezeichnet');
+    const withAll = await litPixels(page, '.stage-fx');
+    assert.ok(withAll > 3000, `Figur, Box und Beschriftung sind gezeichnet (${withAll} Pixel)`);
+    // Alles abschalten: die Knochenfigur selbst bleibt als Stellvertreter sichtbar.
+    await page.evaluate(() => {
+        for (const key of ['boxes', 'skeleton', 'name', 'health', 'weapon', 'distanceLabel', 'headDot', 'snaplines']) window.nexus.store.set('profile', `players.${key}`, false);
     });
-    assert.equal(model.points, 4423);
-    assert.equal(model.triangles, 8862);
-    assert.equal(model.colors, 4423, 'Farben an jedem Punkt');
-    assert.ok(model.maxColor > 0.5 && model.maxColor <= 1, 'Farben liegen in 0..1');
-    assert.equal(model.estimated, true);
-    assert.ok(Math.abs(model.height - 1.8) < 0.01, `Höhe ${model.height}`);
-    // Das Modell steht auf einem Sockel (untere 30 %): Füße und Box beginnen darüber, nicht am Boden.
-    const j = model.joints;
-    assert.ok(Math.abs(model.floor - 0.54) < 0.08, `Sockel erkannt, Oberkante bei ${model.floor}`);
-    assert.equal(model.fallbackFloor, 0, 'Modell ohne Sockel: Boden bei 0');
-    assert.ok(j.head[1] > 1.55 && j.head[1] < 1.8, `Kopf oben (${j.head[1]})`);
-    assert.ok(j.l_foot[1] >= model.floor && j.l_foot[1] < model.floor + 0.15 && j.r_foot[1] < model.floor + 0.15, 'Füße stehen auf dem Sockel');
-    assert.ok(j.head[1] > j.neck[1] && j.neck[1] > j.chest[1] && j.chest[1] > j.hips[1] && j.hips[1] > j.l_knee[1] && j.l_knee[1] > j.l_foot[1], 'Reihenfolge von Kopf bis Fuß');
-    assert.ok(j.l_shoulder[0] > j.r_shoulder[0] && j.l_foot[0] > j.r_foot[0] && j.l_knee[0] > j.r_knee[0], 'linke Seite links, rechte rechts');
-    for (const [name, [x, , z]] of Object.entries(j)) assert.ok(Math.abs(x) < 0.45 && Math.abs(z) < 0.45, `${name} liegt im Körper`);
-    assert.equal(model.fallbackColors, null);
-    assert.equal(model.fallbackEstimated, false);
-    assert.ok(model.used.endsWith('character.glb'), `verwendet ${model.used}`);
-    assert.ok(model.lit > 2000, `Vorschau zeichnet das Modell (${model.lit} Pixel)`);
+    await settle(page, 300);
+    const bare = await litPixels(page, '.stage-fx');
+    assert.ok(bare > 600 && bare < withAll, `nur die Knochenfigur (${bare} Pixel)`);
+    // Ziehen dreht die Figur: das Bild ändert sich.
+    const stage = await box(page, '.preview-stage');
+    const before = await page.locator('.stage-fx').screenshot();
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width / 2 + 90, stage.y + stage.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await settle(page, 200);
+    assert.notDeepEqual(await page.locator('.stage-fx').screenshot(), before, 'gedreht');
+    await page.close();
+});
+
+test('Vorbereitet für ein echtes Modell: nennt der Host eine GLB-Datei, wird sie geladen und trägt ihre eigenen Gelenke', async () => {
+    const page = await open();
+    await settle(page);
+    const parsed = await page.evaluate(async () => {
+        const { loadGlb } = await import('./js/glb.js');
+        const model = await loadGlb('../assets/models/operator.glb');
+        return { points: model.positions.length / 3, triangles: model.indices.length / 3, head: model.joints.head, named: model.named, height: model.max[1] - model.min[1] };
+    });
+    assert.equal(parsed.points, 254);
+    assert.equal(parsed.triangles, 448);
+    assert.equal(parsed.named, true, 'Gelenke kommen aus den Knoten des Modells');
+    assert.ok(Math.abs(parsed.head[1] - 1.67) < 0.01);
+    await page.evaluate(() => window.nexus.receive({ type: 'init', profile: window.nexus.store.snapshot('profile'), prefs: window.nexus.store.snapshot('prefs'), system: { model: 'operator.glb' } }));
+    await page.waitForFunction(() => window.nexus.modelLoaded() === true, null, { timeout: 5000 });
+    await settle(page, 300);
+    assert.ok(await page.evaluate(() => window.nexus.modelUrl().endsWith('assets/models/operator.glb')));
+    assert.ok(await litPixels(page, '.stage-gl') > 2000, 'das Modell wird in 3D gezeichnet');
     await page.close();
 });
 

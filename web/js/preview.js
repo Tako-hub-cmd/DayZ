@@ -1,7 +1,7 @@
 // Vorschau rechts im Fenster: zeigt, wie sich die Einstellungen des Tabs auswirken. Reine Darstellung mit
 // Beispieldaten; gezeichnet wird auf einer Canvas bzw. als kleine Liste.
 import { h } from './dom.js';
-import { BONES, loadGlb } from './glb.js';
+import { BONES, DEFAULT_FIGURE, loadGlb } from './glb.js';
 import { t } from './i18n.js';
 import { createScene } from './scene3d.js';
 
@@ -32,40 +32,89 @@ function fitCanvas(canvas) {
     return { ctx, width, height };
 }
 
-// Eine Bühne für alle Tabs: WebGL-Fläche für das Modell, darüber eine 2D-Fläche für Box, Skelett und Beschriftung.
-// Sie wird einmal angelegt und in die jeweils sichtbare Vorschau umgehängt (WebGL-Kontexte sind begrenzt).
+// Eine Bühne für alle Tabs: WebGL-Fläche für ein Modell (falls eines geladen ist), darüber eine 2D-Fläche für
+// Knochenfigur, Box, Skelett und Beschriftung. Sie wird einmal je Modell angelegt und in die jeweils sichtbare
+// Vorschau umgehängt (WebGL-Kontexte sind begrenzt).
+//
+// Ohne Modell zeigt die Vorschau die Standardfigur aus Knochen. Für ein echtes Modell nennt der Host die Datei
+// (system.model, eine .glb unter assets/models); ihre Gelenke kommen aus den Knoten des Modells.
 let stage = null;
 
+export const modelLoaded = () => Boolean(stage?.scene?.hasMesh);
+
 function getStage(deps) {
-    if (stage) return stage;
+    const url = deps.modelUrl();
+    if (stage?.url === url) return stage;
     const gl = h('canvas', { class: 'stage-gl' }), fx = h('canvas', { class: 'stage-fx' });
     const el = h('div', { class: 'preview-stage', title: t('ViewportHint') }, h('div', { class: 'stage-floor' }), gl, fx);
-    stage = { el, gl, fx, scene: null, model: null, yaw: 0.45, dragging: false, failed: false };
-    loadGlb(deps.modelUrl()).then((model) => {
-        stage.model = model;
-        stage.scene = createScene(gl, model);
-        stage.failed = stage.scene === null;
-        deps.redraw();
-    }).catch(() => {
-        stage.failed = true;
-        deps.redraw();
-    });
+    const created = { url, el, gl, fx, figure: DEFAULT_FIGURE, scene: createScene(gl, DEFAULT_FIGURE), yaw: 0.45, dragging: false, failed: false };
+    stage = created;
+    if (url) {
+        created.scene = null;  // bis das Modell da ist, bleibt die Fläche leer
+        loadGlb(url).then((model) => {
+            created.figure = model;
+            created.scene = createScene(gl, model);
+            created.failed = created.scene === null;
+            deps.redraw();
+        }).catch(() => {
+            created.failed = true;
+            deps.redraw();
+        });
+    }
     let lastX = 0;
     el.addEventListener('pointerdown', (event) => {
         el.setPointerCapture(event.pointerId);
-        stage.dragging = true;
-        lastX = event.clientX;
-    });
-    el.addEventListener('pointermove', (event) => {
-        if (!stage.dragging) return;
-        stage.yaw += (event.clientX - lastX) * 0.012;
+        created.dragging = true;
         lastX = event.clientX;
         deps.redraw();
     });
-    const release = () => (stage.dragging = false);
+    el.addEventListener('pointermove', (event) => {
+        if (!created.dragging) return;
+        created.yaw += (event.clientX - lastX) * 0.012;
+        lastX = event.clientX;
+        deps.redraw();
+    });
+    const release = () => (created.dragging = false);
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
-    return stage;
+    return created;
+}
+
+// Breite der Knochen in Metern; alles Übrige ist ein dünner Verbinder.
+const BONE_WIDTH = { 'hips>chest': 0.2, 'chest>neck': 0.1, 'neck>head': 0.08, 'l_hip>l_knee': 0.12, 'r_hip>r_knee': 0.12, 'l_knee>l_foot': 0.09, 'r_knee>r_foot': 0.09,
+    'l_shoulder>l_elbow': 0.085, 'r_shoulder>r_elbow': 0.085, 'l_elbow>l_hand': 0.07, 'r_elbow>r_hand': 0.07 };
+
+// Die Figur selbst: jeder Knochen als weiche Kapsel, Gelenke als Punkte, der Kopf als Kreis. Sie steht für den
+// Körper, solange kein Modell geladen ist.
+function drawBones(ctx, at, metre, dim) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = dim;
+    for (const [from, to] of BONES) {
+        ctx.strokeStyle = 'rgb(255 255 255 / 0.11)';
+        ctx.lineWidth = Math.max(2, (BONE_WIDTH[`${from}>${to}`] ?? 0.05) * metre);
+        ctx.beginPath();
+        ctx.moveTo(...at(from));
+        ctx.lineTo(...at(to));
+        ctx.stroke();
+    }
+    const [hx, hy] = at('head');
+    ctx.fillStyle = 'rgb(255 255 255 / 0.11)';
+    ctx.strokeStyle = 'rgb(255 255 255 / 0.32)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 0.105 * metre, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgb(255 255 255 / 0.5)';
+    for (const name of Object.keys(DEFAULT_FIGURE.joints)) {
+        if (name === 'head') continue;
+        const [x, y] = at(name);
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
 }
 
 function espBox(ctx, r, style) {
@@ -115,11 +164,14 @@ function drawModel(deps, time, kind) {
     const accent = css('--accent'), profile = deps.profile();
     const beyond = kind !== 'aim' && profile.distance < TARGET_DISTANCE;
     const yaw = stage.yaw + (deps.motion() && !stage.dragging ? Math.sin(time / 2600) * 0.22 : 0);
-    // Eigene Farben des Modells werden etwas aufgehellt gezeigt; ohne Farben gilt ein neutraler Grauton.
-    stage.scene.render(yaw, { base: stage.model.colors ? [1.5, 1.5, 1.5] : [0.34, 0.34, 0.42], rim: unit(accent).map((v) => v * (0.35 + glow())), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
-    const at = (name) => stage.scene.project(stage.model.joints[name]);
+    stage.scene.render(yaw, { base: [0.34, 0.34, 0.42], rim: unit(accent).map((v) => v * (0.35 + glow())), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
+    const at = (name) => stage.scene.project(stage.figure.joints[name]);
     const b = stage.scene.bounds();
     const frame = { x: b.x - 7, y: b.y - 7, w: b.w + 14, h: b.h + 14 };
+    if (!stage.scene.hasMesh) {
+        const [, top] = at('head'), [, bottom] = at('l_foot');
+        drawBones(ctx, at, Math.abs(bottom - top) / (stage.figure.joints.head[1] - stage.figure.joints.l_foot[1]), beyond ? 0.35 : 1);
+    }
 
     if (kind === 'aim') {
         const aim = profile.aim;
@@ -181,7 +233,7 @@ function drawModel(deps, time, kind) {
             ctx.lineTo(...at(to));
         }
         ctx.stroke();
-        for (const name of Object.keys(stage.model.joints)) {
+        for (const name of Object.keys(stage.figure.joints)) {
             const [x, y] = at(name);
             ctx.beginPath();
             ctx.arc(x, y, 2, 0, Math.PI * 2);
