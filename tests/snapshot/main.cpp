@@ -386,6 +386,7 @@ ImVec2 findTabIcon(Harness& h, int index) {
 
 int main(int argc, char** argv) {
     const std::string assetDir = argc > 1 ? argv[1] : "assets";
+    const std::string fixtureDir = argc > 3 ? argv[3] : "tests/snapshot/fixtures";
     Harness h;
     h.outDir = argc > 2 ? argv[2] : "snapshots";
     std::filesystem::create_directories(h.outDir);
@@ -808,6 +809,63 @@ int main(int argc, char** argv) {
         h.frames(5);
         h.check(h.ui.particles.alive() == 0, "Bewegung reduzieren: keine Partikel");
         h.ui.reduceMotion = false;
+    }
+
+    // ---- Logo und Icons
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        // Referenz: das gelieferte Logo (PAM, RGBA, 64 x 64).
+        std::vector<unsigned char> ref;
+        {
+            std::ifstream in(fixtureDir + "/nexus-mark-64.pam", std::ios::binary);
+            std::string line;
+            while (std::getline(in, line) && line != "ENDHDR") {
+            }
+            ref.resize(64 * 64 * 4);
+            in.read(reinterpret_cast<char*>(ref.data()), static_cast<std::streamsize>(ref.size()));
+            h.check(static_cast<bool>(in), "Logo-Referenz gelesen");
+        }
+        const Image logo = h.paint([&](ImDrawList* dl) { assets::drawLogo(dl, ImVec2(100, 100), 64.0f, IM_COL32(0, 255, 0, 255), IM_COL32(255, 0, 0, 255)); });
+        int inkBoth = 0, inkAny = 0, lineBoth = 0, lineAny = 0;
+        for (int y = 0; y < 64; ++y) {
+            for (int x = 0; x < 64; ++x) {
+                const unsigned char* r = &ref[static_cast<size_t>(y * 64 + x) * 4];
+                const unsigned char* d = &logo.px[(static_cast<size_t>(y + 100) * logo.w + static_cast<size_t>(x + 100)) * 4];
+                const bool refLine = r[3] > 128 && r[0] > 190 && r[1] < 120;
+                const bool refInk = r[3] > 128 && !refLine && std::abs(r[0] - r[1]) < 16;
+                const bool gotLine = d[0] > 128 && d[1] < 128;
+                const bool gotInk = d[1] > 128 && d[0] < 128;
+                inkBoth += refInk && gotInk;
+                inkAny += refInk || gotInk;
+                lineBoth += refLine && gotLine;
+                lineAny += refLine || gotLine;
+            }
+        }
+        const float inkIou = static_cast<float>(inkBoth) / static_cast<float>(std::max(1, inkAny)), lineIou = static_cast<float>(lineBoth) / static_cast<float>(std::max(1, lineAny));
+        std::printf("       Logo: IoU N/Rahmen %.3f, Linie %.3f\n", inkIou, lineIou);
+        h.check(inkIou >= 0.85f, "Logo: N und Rahmen decken sich mit nexus-mark-64.png (IoU >= 0,85)");
+        h.check(lineIou >= 0.75f, "Logo: Linie deckt sich (IoU >= 0,75)");
+
+        bool inside = true, visible = true;
+        for (int i = 0; i < static_cast<int>(assets::Icon::Count_); ++i) {
+            const Image img = h.paint([&](ImDrawList* dl) { assets::drawIcon(dl, static_cast<assets::Icon>(i), ImVec2(100, 100), 48.0f, IM_COL32_WHITE, 3.5f); });
+            int lit = 0;
+            for (int y = 80; y < 170; ++y) {
+                for (int x = 80; x < 170; ++x) {
+                    if (img.px[(static_cast<size_t>(y) * img.w + x) * 4] < 24) continue;
+                    ++lit;
+                    if (x < 99 || y < 99 || x > 148 || y > 148) inside = false;
+                }
+            }
+            visible &= lit > 60;
+        }
+        h.check(inside, "Alle Icons bleiben im 24er-Raster");
+        h.check(visible, "Jedes Icon zeichnet etwas");
+        const Image minus = h.paint([&](ImDrawList* dl) { assets::drawIcon(dl, assets::Icon::Minus, ImVec2(100, 100), 48.0f, IM_COL32_WHITE, 6.0f); });
+        auto lum = [&](int x, int y) { return minus.px[(static_cast<size_t>(y) * minus.w + x) * 4]; };
+        h.check(lum(139, 124) > 128 && lum(142, 124) == 0 && lum(141, 121) == 0, "Icons haben runde Strichenden");
+        h.check(ui::tabDef(6).icon == assets::Icon::Tiles, "Tab Sonstiges nutzt das Kachel-Icon");
     }
 
     // ---- Glow, weicher Punkt, Verlauf

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(AnalyseOverlay VERSION 0.9.3 LANGUAGES CXX)
+project(AnalyseOverlay VERSION 0.9.3 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +53,7 @@ add_executable(AnalyseOverlay WIN32
     src/ui/screens/MiscTab.cpp
     src/ui/screens/ConfigTab.cpp
     res/app.manifest
+    res/app.rc
 )
 
 target_include_directories(AnalyseOverlay PRIVATE src ${CGLTF_INCLUDE_DIR})

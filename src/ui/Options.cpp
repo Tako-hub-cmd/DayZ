@@ -197,7 +197,7 @@ const TabDef kTabs[kTabCount] = {
     {S::TabWorld,   Icon::Globe,     kWorldCards,    3},
     {S::TabAim,     Icon::Crosshair, nullptr,        0},
     {S::TabRadar,   Icon::Radar,     kRadarCards,    2},
-    {S::TabMisc,    Icon::Layers,    nullptr,        0},
+    {S::TabMisc,    Icon::Tiles,     nullptr,        0},
     {S::TabConfig,  Icon::Sliders,   nullptr,        0},
 };
 
