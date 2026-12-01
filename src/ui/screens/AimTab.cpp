@@ -8,10 +8,6 @@ namespace {
 
 constexpr int kAimTab = static_cast<int>(Tab::Aim);
 
-const S kAimModes[] = {S::AimModeHold, S::AimModeToggle};
-const S kCurves[]   = {S::CurveLinear, S::CurveEaseOut, S::CurveBezier};
-const S kBones[]    = {S::BoneHead, S::BoneNeck, S::BoneChest, S::BonePelvis};
-const S kPriorities[] = {S::PriorityCenter, S::PriorityNearest, S::PriorityLeastHp};
 
 }  // namespace
 
@@ -19,6 +15,10 @@ void AimTab::draw(Ui& ui, AppState& state, const ImRect& area) {
     const theme::Tokens& t = ui.t;
     cfg::Aim& aim = state.profile.aim;
     const float gap = ui.px(t.gap), row = ui.px(t.rowHeight);
+    const char* const kAimModes[] = {tr(S::AimModeHold), tr(S::AimModeToggle)};
+    const char* const kCurves[] = {tr(S::CurveLinear), tr(S::CurveEaseOut), tr(S::CurveBezier)};
+    const char* const kBones[] = {tr(S::BoneHead), tr(S::BoneNeck), tr(S::BoneChest), tr(S::BonePelvis)};
+    const char* const kPriorities[] = {tr(S::PriorityCenter), tr(S::PriorityNearest), tr(S::PriorityLeastHp)};
 
     // Links: Allgemein + Bewegung, Rechts: Ziel
     const float leftW = ImFloor((area.GetWidth() - gap) * 0.56f);

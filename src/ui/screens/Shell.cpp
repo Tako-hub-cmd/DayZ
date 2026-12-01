@@ -85,7 +85,16 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
 
     // Breadcrumb spiegelt den aktiven Tab: oben das Modul, unten "Modul > Gruppe".
     const TabDef& def = tabDef(state.tab);
-    if (state.group[state.tab] == S::Empty) state.group[state.tab] = def.cardCount > 0 ? def.cards[0].group : S::GroupSlots;
+    if (state.group[state.tab] == S::Empty) {
+        if (def.cardCount > 0)
+            state.group[state.tab] = def.cards[0].group;
+        else if (state.tab == static_cast<int>(Tab::Aim))
+            state.group[state.tab] = S::GroupAimGeneral;
+        else if (state.tab == static_cast<int>(Tab::Misc))
+            state.group[state.tab] = S::GroupOverlay;
+        else
+            state.group[state.tab] = S::GroupSlots;
+    }
     const float x = r.Min.x + ui.px(16);
     char crumb[96];
     std::snprintf(crumb, sizeof(crumb), "%s > %s", tr(def.name), tr(state.group[state.tab]));

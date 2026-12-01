@@ -28,7 +28,6 @@ void MiscTab::draw(Ui& ui, AppState& state, const ImRect& area) {
         Card card(ui, rect, tr(S::CardOverlay));
         Column& c = card.body;
 
-        static const int kOverlayKeys[] = {0, 1, 2};  // capture indices
         auto keybindRow = [&](S label, std::string& key, int captureIdx) {
             const ImGuiID id = rowId(kMiscTab, label);
             const Row line = formRow(ui, c, id, tr(label));
@@ -58,7 +57,11 @@ void MiscTab::draw(Ui& ui, AppState& state, const ImRect& area) {
         keybindRow(S::PanicKey,      p.panicKey,        2);
 
         // Monitor-Auswahl als einfaches Zahlenfeld
-        changed |= numberRow(ui, c, rowId(kMiscTab, S::Monitor), tr(S::Monitor), p.monitor, 0.0f, 7.0f, 1.0f, "", 0);
+        float monitor = static_cast<float>(p.monitor);
+        if (numberRow(ui, c, rowId(kMiscTab, S::Monitor), tr(S::Monitor), monitor, 0.0f, 7.0f, 1.0f, "", 0)) {
+            p.monitor = static_cast<int>(monitor);
+            changed = true;
+        }
     }
 
     // ---- Anzeige-Karte (linke Spalte unten)
