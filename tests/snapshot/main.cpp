@@ -669,6 +669,55 @@ int main(int argc, char** argv) {
     const float v1 = h.ui.anim(4242, 1.0f, 160.0f);
     h.check(v0 == 0.0f && v1 == 1.0f, "Bewegung reduzieren: Animation springt direkt zum Ziel");
 
+    // ---- Bewegung: Feder, Easing, Tab-Übergang
+    {
+        h.ui.t = h.base;
+        h.ui.reduceMotion = false;
+        h.applyScale(1.0f, 1600, 1000);
+        h.frame();
+        float v = h.ui.spring(777, 0.0f);
+        for (int i = 0; i < 60; ++i) v = h.ui.spring(777, 1.0f);
+        h.check(std::fabs(v - 1.0f) < 0.01f, "Feder erreicht das Ziel in 1 s");
+        h.ui.spring(771, 0.0f);
+        const float early = h.ui.spring(771, 1.0f);  // ein Frame bei 60 fps
+        h.check(early > 0.0f && early < 0.5f, "Feder läuft an, statt zu springen");
+        float peak = h.ui.spring(778, 0.0f, 6.0f, 0.5f);
+        for (int i = 0; i < 60; ++i) peak = std::max(peak, h.ui.spring(778, 1.0f, 6.0f, 0.5f));
+        h.check(peak > 1.05f && peak < 1.3f, "Feder mit Dämpfung 0,5 schwingt leicht über");
+        h.ui.spring(779, 0.0f);
+        const float savedDt = h.ui.dt;
+        h.ui.dt = 2.0f;
+        const float jump = h.ui.spring(779, 1.0f);
+        h.ui.dt = savedDt;
+        h.check(std::isfinite(jump) && jump >= 0.0f && jump <= 1.3f, "Feder bleibt bei einem Frame-Sprung von 2 s stabil");
+        h.ui.spring(780, 0.0f);
+        h.ui.reduceMotion = true;
+        h.check(h.ui.spring(780, 5.0f) == 5.0f, "Bewegung reduzieren: Feder springt direkt zum Ziel");
+        h.ui.reduceMotion = false;
+        bool easeOk = true;
+        for (const ui::Ease e : {ui::Ease::OutCubic, ui::Ease::OutBack, ui::Ease::InOutQuint})
+            easeOk &= ui::Ui::ease(e, 0.0f) == 0.0f && ui::Ui::ease(e, 1.0f) == 1.0f && ui::Ui::ease(e, -1.0f) == 0.0f && ui::Ui::ease(e, 2.0f) == 1.0f;
+        h.check(easeOk && ui::Ui::ease(ui::Ease::OutBack, 0.7f) > 1.0f && ui::Ui::ease(ui::Ease::OutCubic, 0.5f) == 0.875f, "Easing: Endpunkte exakt, OutBack schwingt über");
+
+        h.state.tab = 0;
+        h.frames(90);
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(5) == 1.0f, "Ohne Tabwechsel sind alle Karten voll sichtbar");
+        h.state.tab = 2;
+        h.frame();
+        h.check(h.ui.enterProgress(0) < 0.3f && h.ui.enterProgress(2) == 0.0f, "Tabwechsel: Karten starten ausgeblendet");
+        h.frames(5);
+        h.check(h.ui.enterProgress(0) > h.ui.enterProgress(1) && h.ui.enterProgress(1) > h.ui.enterProgress(2) && h.ui.enterProgress(2) > 0.0f, "Tabwechsel: Karten erscheinen gestaffelt");
+        h.frames(60);
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(5) == 1.0f, "Tabwechsel: nach dem Übergang voll sichtbar");
+        h.ui.reduceMotion = true;
+        h.state.tab = 3;
+        h.frame();
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(3) == 1.0f, "Bewegung reduzieren: Tabwechsel ohne Übergang");
+        h.ui.reduceMotion = false;
+        h.state.tab = 0;
+        h.frames(60);
+    }
+
     // ---- Glow, weicher Punkt, Verlauf
     {
         h.ui.t = h.base;

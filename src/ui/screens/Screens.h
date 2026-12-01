@@ -96,6 +96,8 @@ private:
     MiscTab misc_;
     ConfigTab config_;
     bool reserved_ = false;
+    int lastTab_ = -1;        // für den Seitenübergang
+    double tabSince_ = 0.0;
 };
 
 ImGuiKey keyFromName(const char* name);

@@ -249,7 +249,11 @@ void Shell::draw(Ui& ui, AppState& state) {
     const ImRect grid(body.Min.x, body.Min.y, body.Max.x - panelW - gap, body.Max.y);
     const ImRect panel(body.Max.x - panelW, body.Min.y, body.Max.x, body.Max.y);
 
-    // Acht Icon-Tabs
+    if (state.tab != lastTab_) {
+        lastTab_ = state.tab;
+        tabSince_ = ui.time;
+    }
+    ui.beginEnter(tabSince_);
     if (state.tab == static_cast<int>(Tab::Aim))
         aim_.draw(ui, state, grid);
     else if (state.tab == static_cast<int>(Tab::Misc))
@@ -258,6 +262,7 @@ void Shell::draw(Ui& ui, AppState& state) {
         config_.draw(ui, state, grid);
     else
         drawOptionCards(ui, state, grid);
+    ui.endEnter();
     preview_.draw(ui, state, panel);
     notice(ui, state, display);
 

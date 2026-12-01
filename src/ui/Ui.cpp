@@ -333,6 +333,73 @@ float Ui::anim(ImGuiID id, float target, float milliseconds) {
     return a.value;
 }
 
+float Ui::spring(ImGuiID id, float target, float frequencyHz, float damping) {
+    AnimSlot& a = slot(id ^ 0x5B1C3A7u);
+    if (a.frame < 0) {
+        a.value = target;
+        a.velocity = 0.0f;
+    }
+    a.frame = frame_;
+    // Ein Frame-Sprung (Alt-Tab, Haltepunkt) würde die Integration sprengen: dann direkt ans Ziel.
+    if (reduceMotion || frequencyHz <= 0.0f || dt > 0.25f) {
+        a.value = target;
+        a.velocity = 0.0f;
+        return a.value;
+    }
+    const float omega = 6.28318530718f * frequencyHz;
+    float left = dt;
+    for (int i = 0; i < 32 && left > 0.0f; ++i) {
+        const float h = ImMin(left, 1.0f / 240.0f);
+        a.velocity += (-omega * omega * (a.value - target) - 2.0f * damping * omega * a.velocity) * h;
+        a.value += a.velocity * h;
+        left -= h;
+    }
+    if (ImFabs(a.value - target) < 0.0005f && ImFabs(a.velocity) < 0.01f) {
+        a.value = target;
+        a.velocity = 0.0f;
+    }
+    return a.value;
+}
+
+float Ui::ease(Ease e, float x) {
+    if (x <= 0.0f) return 0.0f;
+    if (x >= 1.0f) return 1.0f;
+    switch (e) {
+        case Ease::OutBack: {
+            const float c1 = 1.70158f, c3 = c1 + 1.0f, u = x - 1.0f;
+            return 1.0f + c3 * u * u * u + c1 * u * u;
+        }
+        case Ease::InOutQuint: {
+            if (x < 0.5f) return 16.0f * x * x * x * x * x;
+            const float u = -2.0f * x + 2.0f;
+            return 1.0f - u * u * u * u * u * 0.5f;
+        }
+        default: {
+            const float inv = 1.0f - x;
+            return 1.0f - inv * inv * inv;
+        }
+    }
+}
+
+void Ui::beginEnter(double since) {
+    enterSince_ = since;
+    enterIndex_ = 0;
+    entering_ = true;
+}
+
+void Ui::endEnter() {
+    entering_ = false;
+    alpha = 1.0f;
+}
+
+float Ui::enterNext() { return entering_ ? enterProgress(enterIndex_++) : 1.0f; }
+
+float Ui::enterProgress(int index) const {
+    if (reduceMotion || enterSince_ < 0.0 || t.animBase <= 0.0f) return 1.0f;
+    const float ms = static_cast<float>((time - enterSince_) * 1000.0) - static_cast<float>(index) * t.staggerMs;
+    return ease(Ease::OutCubic, ms / t.animBase);
+}
+
 Hit Ui::hit(ImGuiID id, const ImRect& r, bool disabled, bool focusable) {
     Hit h;
     if (disabled || r.GetWidth() < 1.0f || r.GetHeight() < 1.0f) {

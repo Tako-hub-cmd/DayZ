@@ -16,6 +16,7 @@ using assets::Icon;
 using core::S;
 using core::tr;
 
+enum class Ease { OutCubic, OutBack, InOutQuint };
 enum class Font { Body, Small, Title, Mono, MonoSmall, Caps };
 enum class Align { Left, Center, Right };
 
@@ -163,6 +164,16 @@ public:
 
     // Animation: ease-out (kubisch) vom aktuellen Wert zum Ziel. "Bewegung reduzieren" springt.
     float anim(ImGuiID id, float target, float milliseconds);
+    // Gedämpfte Feder: läuft weich an und kann leicht überschwingen (damping < 1). Einmal je Frame aufrufen.
+    float spring(ImGuiID id, float target, float frequencyHz = 6.0f, float damping = 0.72f);
+    static float ease(Ease e, float x);  // x wird auf 0..1 begrenzt, Endpunkte exakt
+
+    // Seitenübergang: Karten blenden nach einem Tabwechsel gestaffelt ein.
+    void beginEnter(double since);
+    void endEnter();
+    bool entering() const { return entering_; }
+    float enterNext();                     // Fortschritt der nächsten Karte, zählt weiter
+    float enterProgress(int index) const;  // 0..1 für die Karte mit diesem Index
 
     // Treffertest über InvisibleButton plus Fokusverwaltung.
     Hit hit(ImGuiID id, const ImRect& r, bool disabled = false, bool focusable = true);
@@ -183,13 +194,16 @@ public:
 private:
     struct AnimSlot {
         ImGuiID id = 0;
-        float from = 0, to = 0, value = 0, t = 1;
+        float from = 0, to = 0, value = 0, t = 1, velocity = 0;
         int frame = 0;
     };
     static constexpr int kAnimSlots = 1024;
     AnimSlot anims_[kAnimSlots];
     int frame_ = 0;
     AnimSlot& slot(ImGuiID id);
+    double enterSince_ = -1.0;
+    int enterIndex_ = 0;
+    bool entering_ = false;
 
     ImDrawList* dlStack_[4] = {};
     int dlDepth_ = 0;
