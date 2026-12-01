@@ -624,6 +624,37 @@ test('Kleine Bildschirme und Skalierung: nichts abgeschnitten, Slot-Liste sichtb
     }
 });
 
+test('Akzentfarbe erreicht jedes Element: nach dem Wechsel bleibt nirgends das alte Rot', async () => {
+    const page = await open();
+    await page.evaluate(() => window.nexus.store.set('prefs', 'accentColor', '#00E5FF'));
+    const leftovers = [];
+    for (const tab of TABS) {
+        await page.click(`#tabs [data-tab="${tab}"]`);
+        await settle(page, 200);
+        leftovers.push(...await page.evaluate((tabId) => {
+            // Ausgenommen: Flaggen, Farbfelder der Einstellungen (ESP-Farben) und die Palette selbst.
+            const skip = '.flag, .flag *, .swatch, .accent-presets *, .palette *';
+            const red = (r, g, b) => r > 150 && g < r * 0.45 && b < r * 0.55 && b > g * 0.9;
+            const found = new Set();
+            for (const el of document.querySelectorAll('#topbar *, #win *')) {
+                if (!el.getClientRects().length || el.matches(skip)) continue;
+                for (const pseudo of [null, '::before', '::after']) {
+                    const cs = getComputedStyle(el, pseudo);
+                    if (pseudo && cs.content === 'none') continue;
+                    for (const prop of ['color', 'backgroundColor', 'backgroundImage', 'boxShadow', 'borderTopColor', 'fill', 'stroke']) {
+                        for (const m of String(cs[prop]).matchAll(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/g))
+                            if (red(+m[1], +m[2], +m[3])) found.add(`${tabId}: ${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}${pseudo ?? ''} ${prop}`);
+                    }
+                }
+            }
+            return [...found];
+        }, tab));
+    }
+    assert.deepEqual(leftovers, []);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim()), '0 229 255', 'Glut und Radar lesen --accent-rgb');
+    await page.close();
+});
+
 // Kontrast jedes sichtbaren Texts gegen alle durchscheinenden Schichten darüber, auf einem gedachten Spielbild.
 function contrasts(backdrop) {
     const parse = (s) => {
