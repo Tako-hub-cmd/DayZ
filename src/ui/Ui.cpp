@@ -240,6 +240,24 @@ void Ui::textIn(const ImRect& r, Align align, ImU32 color, Font f, const char* b
 
 void Ui::fill(const ImRect& r, ImU32 color, float rounding) { dl->AddRectFilled(r.Min, r.Max, col(color), rounding); }
 
+void Ui::gradient(const ImRect& r, ImU32 from, ImU32 to, float rounding, bool horizontal) {
+    const ImU32 a = col(from), b = col(to);
+    const int first = dl->VtxBuffer.Size;
+    dl->AddRectFilled(r.Min, r.Max, a, rounding);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, first, dl->VtxBuffer.Size, r.Min, horizontal ? ImVec2(r.Max.x, r.Min.y) : ImVec2(r.Min.x, r.Max.y), a, b);
+}
+
+void Ui::glow(const ImRect& r, ImU32 color, float rounding, float strength) {
+    const float a = t.glowStrength * strength;
+    if (a <= 0.0f) return;
+    fx.glow(dl, r.Min, r.Max, col(withAlpha(color, a)), rounding, px(t.glowSpread));
+}
+
+void Ui::shadow(const ImRect& r, float rounding, float opacity) {
+    const float drop = px(4);
+    fx.glow(dl, ImVec2(r.Min.x, r.Min.y + drop), ImVec2(r.Max.x, r.Max.y + drop), col(IM_COL32(0, 0, 0, static_cast<int>(ImSaturate(opacity) * 255.0f + 0.5f))), rounding, px(t.glowSpread) * 1.25f);
+}
+
 void Ui::stroke(const ImRect& r, ImU32 color, float rounding, float thickness) {
     const int n = ImMax(1, static_cast<int>(thickness + 0.5f));
     for (int i = 0; i < n; ++i) {

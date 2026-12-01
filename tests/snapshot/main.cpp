@@ -245,6 +245,7 @@ struct Harness {
     int width = 1600, height = 1000;
     float scale = 1.0f;
     int failures = 0;
+    theme::Tokens base;  // default.json, zum Zurücksetzen nach Theme-Wechseln im Test
 
     void check(bool ok, const char* what) {
         std::printf("%s  %s\n", ok ? "[ok]  " : "[FAIL]", what);
@@ -324,6 +325,27 @@ struct Harness {
         frame();
     }
 
+    // Zeichnet nur den übergebenen Inhalt auf schwarzem Grund. ui.dl zeigt auf die Vordergrund-Liste.
+    template <typename Fn>
+    Image paint(Fn&& fn) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+        io.DeltaTime = 1.0f / 60.0f;
+        time += 1.0 / 60.0;
+        ImGui::NewFrame();
+        ui.beginFrame(io.DeltaTime, time);
+        ui.dl = ImGui::GetForegroundDrawList();
+        fn(ui.dl);
+        ui.dl = nullptr;
+        ImGui::Render();
+        updateTextures();
+        Image img;
+        img.resize(width, height);
+        for (size_t i = 3; i < img.px.size(); i += 4) img.px[i] = 255;
+        rasterize(ImGui::GetDrawData(), img, nullptr);
+        return img;
+    }
+
     void shot(const char* name) {
         frame();
         Image img;
@@ -384,6 +406,7 @@ int main(int argc, char** argv) {
     h.ui.t = theme::defaults();
     h.check(theme::loadFromFile(assetDir + "/theme/default.json", h.ui.t, error), "Theme default.json gültig");
     theme::Tokens hc = theme::highContrast();
+    h.base = h.ui.t;
     h.check(theme::loadFromFile(assetDir + "/theme/high_contrast.json", hc, error), "Theme high_contrast.json gültig");
     h.check(theme::contrast(h.ui.t.text, h.ui.t.card) >= 7.0f, "Kontrast Text/Karte >= 7:1");
     h.check(theme::contrast(h.ui.t.textMuted, h.ui.t.card) >= 4.5f, "Kontrast muted/Karte >= 4.5:1");
@@ -645,6 +668,40 @@ int main(int argc, char** argv) {
     const float v0 = h.ui.anim(4242, 0.0f, 160.0f);
     const float v1 = h.ui.anim(4242, 1.0f, 160.0f);
     h.check(v0 == 0.0f && v1 == 1.0f, "Bewegung reduzieren: Animation springt direkt zum Ziel");
+
+    // ---- Glow, weicher Punkt, Verlauf
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        const ImRect box(200, 200, 300, 240);
+        auto red = [](const Image& img, float x, float y) { return img.px[(static_cast<size_t>(y) * img.w + static_cast<size_t>(x)) * 4] / 255.0f; };
+        const Image raw = h.paint([&](ImDrawList* dl) { h.ui.fx.glow(dl, box.Min, box.Max, IM_COL32_WHITE, 8.0f, 16.0f); });
+        const float mid = red(raw, 250, 248), far = red(raw, 250, 258);
+        h.check(mid > 0.10f && mid < 0.60f && far == 0.0f, "Glow fällt über den Spread ab und endet danach");
+        h.check(red(raw, 250, 241) > mid && mid > red(raw, 250, 253) && red(raw, 250, 253) > 0.0f, "Glow nimmt nach außen monoton ab");
+        h.check(red(raw, 314, 254) == 0.0f && red(raw, 304, 244) > 0.0f, "Glow folgt der Eckenrundung");
+        h.check(red(raw, 250, 220) == 0.0f, "Glow lässt das Innere frei");
+
+        const Image themed = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(themed, 250, 248) > 0.03f && red(themed, 250, 248) < mid && red(themed, 250, 258) == 0.0f, "Ui::glow nutzt Spread und Stärke des Themes");
+        h.applyScale(1.5f, 2400, 1500);
+        const Image scaled = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(scaled, 250, 258) > 0.0f && red(scaled, 250, 266) == 0.0f, "Glow skaliert mit DPI (Spread 24 px bei 150 %)");
+        h.applyScale(1.0f, 1600, 1000);
+        h.ui.t.glowStrength = 0.0f;
+        const Image off = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(off, 250, 244) == 0.0f, "Glow-Stärke 0 zeichnet nichts");
+        h.ui.t = h.base;
+
+        const Image dot = h.paint([&](ImDrawList* dl) { h.ui.fx.dot(dl, ImVec2(400, 400), 12.0f, IM_COL32_WHITE); });
+        h.check(red(dot, 400, 400) > 0.8f && red(dot, 406, 400) < red(dot, 401, 400) && red(dot, 406, 400) > 0.0f && red(dot, 413, 400) == 0.0f, "Weicher Punkt: Mitte hell, Rand aus");
+
+        const ImRect g(500, 200, 600, 300);
+        const Image grad = h.paint([&](ImDrawList*) { h.ui.gradient(g, IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 0, 255), 12.0f); });
+        h.check(red(grad, 550, 203) > 0.9f && red(grad, 550, 250) > 0.35f && red(grad, 550, 250) < 0.65f && red(grad, 550, 297) < 0.1f, "Verlauf läuft von oben nach unten");
+        const Image hgrad = h.paint([&](ImDrawList*) { h.ui.gradient(g, IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 0, 255), 0.0f, true); });
+        h.check(red(hgrad, 503, 250) > 0.9f && red(hgrad, 597, 250) < 0.1f, "Verlauf waagerecht");
+    }
 
     // Hotkey bei offenem Tooltip über einem Tab-Icon.
     h.ui.reduceMotion = false;

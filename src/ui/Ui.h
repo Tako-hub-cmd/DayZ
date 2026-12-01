@@ -151,6 +151,9 @@ public:
     // Formen, immer auf ganzen Pixeln
     void fill(const ImRect& r, ImU32 color, float rounding = 0);
     void stroke(const ImRect& r, ImU32 color, float rounding = 0, float thickness = 1);
+    void gradient(const ImRect& r, ImU32 from, ImU32 to, float rounding = 0, bool horizontal = false);
+    void glow(const ImRect& r, ImU32 color, float rounding = 0, float strength = 1.0f);  // nach Theme: Spread, Stärke
+    void shadow(const ImRect& r, float rounding = 0, float opacity = 0.35f);
     void hline(float x0, float x1, float y, ImU32 color);
     void vline(float x, float y0, float y1, ImU32 color);
     void frame(const ImRect& r, ImU32 color);       // Außenradius, aus dem Atlas

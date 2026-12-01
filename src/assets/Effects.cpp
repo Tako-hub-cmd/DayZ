@@ -44,7 +44,8 @@ void Effects::release() {
     if (grain_ >= 0) atlas_->RemoveCustomRect(grain_);
     if (outer_.id >= 0) atlas_->RemoveCustomRect(outer_.id);
     if (control_.id >= 0) atlas_->RemoveCustomRect(control_.id);
-    grain_ = outer_.id = control_.id = -1;
+    if (dot_ >= 0) atlas_->RemoveCustomRect(dot_);
+    grain_ = dot_ = outer_.id = control_.id = -1;
     atlas_ = nullptr;
 }
 
@@ -79,6 +80,18 @@ void Effects::rebuild(ImFontAtlas* atlas, float scale, float radiusOuter, float 
     grain_ = atlas_->AddCustomRect(kGrainSize, kGrainSize);
     if (grain_ >= 0) writeAlpha(atlas_, grain_, noise.data(), kGrainSize, kGrainSize);
 
+    std::vector<unsigned char> soft(static_cast<size_t>(kDotSize) * kDotSize);
+    const float dotHalf = static_cast<float>(kDotSize) * 0.5f;
+    for (int y = 0; y < kDotSize; ++y) {
+        for (int x = 0; x < kDotSize; ++x) {
+            const float dx = static_cast<float>(x) + 0.5f - dotHalf, dy = static_cast<float>(y) + 0.5f - dotHalf;
+            const float fall = saturate(1.0f - std::sqrt(dx * dx + dy * dy) / (dotHalf - 1.0f));
+            soft[static_cast<size_t>(y) * kDotSize + x] = static_cast<unsigned char>(fall * fall * 255.0f + 0.5f);
+        }
+    }
+    dot_ = atlas_->AddCustomRect(kDotSize, kDotSize);
+    if (dot_ >= 0) writeAlpha(atlas_, dot_, soft.data(), kDotSize, kDotSize);
+
     buildFrame(outer_, radiusOuter, line);
     buildFrame(control_, radiusControl, line);
 }
@@ -96,6 +109,63 @@ void Effects::grain(ImDrawList* dl, ImVec2 min, ImVec2 max, float opacity) const
             dl->AddImage(tex, ImVec2(x, y), ImVec2(x + w, y + h), r.uv0, uv1, col);
         }
     }
+}
+
+void Effects::glow(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color, float rounding, float spread) const {
+    const ImU32 alpha = color >> IM_COL32_A_SHIFT;
+    if (alpha == 0 || spread <= 0.0f || b.x <= a.x || b.y <= a.y) return;
+    // Ringe um die Kontur; Deckkraft je Ring folgt (1 - x)^2,2 und ist zwischen den Ringen linear.
+    constexpr int kArc = 6, kRings = 5, kPoints = 4 * (kArc + 1);
+    static const float kAt[kRings] = {0.0f, 0.15f, 0.35f, 0.62f, 1.0f};
+    static const float kFall[kRings] = {1.0f, 0.70f, 0.39f, 0.12f, 0.0f};
+    static float unit[kArc + 1][2];
+    static bool unitReady = false;
+    if (!unitReady) {
+        for (int i = 0; i <= kArc; ++i) {
+            const float ang = static_cast<float>(i) / static_cast<float>(kArc) * 1.57079632679f;
+            unit[i][0] = std::cos(ang);
+            unit[i][1] = std::sin(ang);
+        }
+        unitReady = true;
+    }
+    const float r = ImMax(0.0f, ImMin(rounding, ImMin(b.x - a.x, b.y - a.y) * 0.5f));
+    // Viertelkreise ab unten rechts, im Uhrzeigersinn auf dem Bildschirm (y nach unten).
+    const ImVec2 centers[4] = {ImVec2(b.x - r, b.y - r), ImVec2(a.x + r, b.y - r), ImVec2(a.x + r, a.y + r), ImVec2(b.x - r, a.y + r)};
+    dl->PrimReserve(kPoints * (kRings - 1) * 6, kPoints * kRings);
+    const ImVec2 uv = dl->_Data->TexUvWhitePixel;
+    const unsigned int first = dl->_VtxCurrentIdx;
+    const ImU32 rgb = color & ~IM_COL32_A_MASK;
+    for (int i = 0; i < kPoints; ++i) {
+        const int corner = i / (kArc + 1), step = i % (kArc + 1);
+        float nx = unit[step][0], ny = unit[step][1];
+        for (int q = 0; q < corner; ++q) {  // Drehung um 90 Grad je Ecke
+            const float tmp = nx;
+            nx = -ny;
+            ny = tmp;
+        }
+        for (int k = 0; k < kRings; ++k) {
+            const float d = r + spread * kAt[k];
+            const ImU32 av = static_cast<ImU32>(static_cast<float>(alpha) * kFall[k] + 0.5f);
+            dl->PrimWriteVtx(ImVec2(centers[corner].x + nx * d, centers[corner].y + ny * d), uv, rgb | (av << IM_COL32_A_SHIFT));
+        }
+    }
+    for (int i = 0; i < kPoints; ++i) {
+        const unsigned int p = first + static_cast<unsigned int>(i * kRings), q = first + static_cast<unsigned int>(((i + 1) % kPoints) * kRings);
+        for (unsigned int k = 0; k + 1 < static_cast<unsigned int>(kRings); ++k) {
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(p + k));
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(p + k + 1));
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(q + k + 1));
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(p + k));
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(q + k + 1));
+            dl->PrimWriteIdx(static_cast<ImDrawIdx>(q + k));
+        }
+    }
+}
+
+void Effects::dot(ImDrawList* dl, ImVec2 center, float radius, ImU32 color) const {
+    ImFontAtlasRect r;
+    if (!atlas_ || radius <= 0.0f || dot_ < 0 || (color >> IM_COL32_A_SHIFT) == 0 || !atlas_->GetCustomRect(dot_, &r)) return;
+    dl->AddImage(atlas_->TexRef, ImVec2(center.x - radius, center.y - radius), ImVec2(center.x + radius, center.y + radius), r.uv0, r.uv1, color);
 }
 
 void Effects::drawFrame(const Frame& f, ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color) const {
