@@ -96,7 +96,7 @@ add_executable(NexusOverlay WIN32
 )
 target_include_directories(NexusOverlay PRIVATE src)
 target_compile_definitions(NexusOverlay PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS NEXUS_VERSION="${PROJECT_VERSION}" AUTH_ORIGIN="${AUTH_ORIGIN}")
-target_link_libraries(NexusOverlay PRIVATE nlohmann_json::nlohmann_json unofficial::webview2::webview2 winhttp shell32 ole32 uuid)
+target_link_libraries(NexusOverlay PRIVATE nlohmann_json::nlohmann_json unofficial::webview2::webview2 winhttp gdi32 shell32 ole32 uuid)
 if(MSVC)
     target_compile_options(NexusOverlay PRIVATE /W4 /permissive- /utf-8 /Zi $<$<CONFIG:Release>:/O2>)
     target_link_options(NexusOverlay PRIVATE /DEBUG $<$<CONFIG:Release>:/LTCG /OPT:REF /OPT:ICF>)

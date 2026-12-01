@@ -587,6 +587,47 @@ function receive(message) {
 const bridge = createBridge(receive);
 window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, items };
 
+// Im Host liegt das Fenster über dem ganzen Bildschirm. Damit Browser, Desktop und Spiel daneben bedienbar bleiben,
+// meldet die Oberfläche, wo sie etwas zeigt; der Host schneidet sein Fenster darauf zu (SetWindowRgn). Rechtecke in
+// Gerätepixeln, mit Rand für die Schatten. Ein offener Dialog sperrt bewusst den ganzen Bildschirm.
+const REGION_SHADOW = 18;
+let regionKey = '', regionQueued = false;
+function reportRegion() {
+    if (!bridge.hosted || regionQueued) return;
+    regionQueued = true;
+    requestAnimationFrame(() => {
+        regionQueued = false;
+        const scale = devicePixelRatio || 1, rects = [];
+        const add = (el, pad = REGION_SHADOW) => {
+            if (!el?.getClientRects().length) return;
+            const r = el.getBoundingClientRect();
+            const x = Math.max(0, Math.floor((r.left - pad) * scale)), y = Math.max(0, Math.floor((r.top - pad) * scale));
+            rects.push([x, y, Math.ceil((r.right + pad) * scale) - x, Math.ceil((r.bottom + pad) * scale) - y]);
+        };
+        const gate = document.getElementById('login-gate');
+        if (document.querySelector('.scrim')) {
+            rects.push([0, 0, Math.ceil(innerWidth * scale), Math.ceil(innerHeight * scale)]);
+        } else {
+            if (!gate.hidden) add(gate.querySelector('.login-card'), 40);
+            if (!overlay.hidden && app.visible) {
+                add(topbar);
+                add(win);
+            }
+            for (const el of document.querySelectorAll('.popover, .search-results:not([hidden]), .toast')) add(el, 12);
+        }
+        const key = JSON.stringify(rects);
+        if (key === regionKey) return;
+        regionKey = key;
+        bridge.send({ type: 'region', rects });
+    });
+}
+if (bridge.hosted) {
+    new MutationObserver(reportRegion).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    addEventListener('resize', reportRegion);
+    document.addEventListener('animationend', reportRegion, true);
+    document.addEventListener('transitionend', reportRegion, true);
+}
+
 store.subscribe((change) => {
     if (change.origin === 'ui' && change.path !== '*') bridge.send({ type: 'set', store: change.store, path: change.path, value: change.value });
     if (change.store === 'prefs') applyPrefs(change.path === '*' || change.path === 'language');
@@ -682,8 +723,10 @@ async function showLoginGate() {
                     overlay.hidden = false;
                     app.loginRender = null;
                     particles.setEnabled(particlesWanted());
+                    // Aufgebaut wurde hinter dem Anmeldeschirm, solange das Overlay verborgen war (ohne Maße):
+                    // jetzt neu zeichnen und das Fenster ausrichten.
                     renderTopbar();
-                    app.preview?.update();
+                    renderWindow();
                     resolve();
                     return;
                 }
@@ -695,6 +738,7 @@ async function showLoginGate() {
     });
 }
 
+if (bridge.hosted) document.documentElement.classList.add('hosted');
 if (!bridge.hosted) {
     document.documentElement.classList.add('standalone');
     // ?scene=0: ohne Platzhalter-Spielbild, die Seite bleibt durchsichtig wie im Host. ?scene=snow: helles Bild zum Prüfen der Lesbarkeit.

@@ -2,6 +2,7 @@
 //
 // Oberfläche -> Host:  ready | set {store, path, value} | slot {action, name, to?} | window {x, y}
 //                      | visible {value} | openProfile | import | export {name} | quit | login | logout
+//                      | region {rects: [[x, y, w, h], …]}   (Gerätepixel; nur dort fängt das Fenster Klicks ab)
 // Host -> Oberfläche:  init {profile, prefs, slots, activeSlot, user, stats, system} | profile {profile, slot?}
 //                      | prefs {prefs} | slots {slots, activeSlot} | saved | visible {value} | stats {frameMs}
 //                      | notice {text, detail?, tone?}   (text ist eine ID aus Strings.def)

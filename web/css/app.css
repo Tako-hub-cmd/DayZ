@@ -697,6 +697,8 @@ img.profile-avatar { object-fit: cover; background: var(--control); }
     backdrop-filter: blur(6px) saturate(120%);
     animation: fade 0.24s ease;
 }
+/* Im Host ist das Fenster auf die Karte zugeschnitten: kein Schleier, der Rest des Bildschirms bleibt unverändert. */
+.hosted #login-gate { background: none; backdrop-filter: none; }
 .login-card {
     position: relative;
     display: flex;

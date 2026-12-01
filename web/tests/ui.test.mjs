@@ -549,6 +549,52 @@ test('Verbindungen: jede Option hat ihr Gegenstück im Host (Pfad, Typ, Bereich)
     assert.deepEqual(problems, []);
 });
 
+test('Im Host fängt das Fenster nur dort Klicks ab, wo die Oberfläche etwas zeigt (Browser und Desktop bleiben bedienbar)', async () => {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(() => {
+        const listeners = [];
+        window.chrome = { webview: { sent: [], addEventListener: (type, fn) => listeners.push(fn), postMessage(m) { this.sent.push(m); }, emit: (data) => listeners.forEach((fn) => fn({ data })) } };
+    });
+    const region = () => page.evaluate(() => window.chrome.webview.sent.filter((m) => m.type === 'region').at(-1)?.rects ?? null);
+    const area = (rects) => rects.reduce((sum, [, , w, h]) => sum + w * h, 0);
+    await page.goto(base);
+    await page.evaluate(async () => {
+        const d = await (await fetch('dev/defaults.json')).json();
+        window.chrome.webview.emit({ type: 'init', profile: d.profile, prefs: d.prefs, slots: [], activeSlot: '', user: { name: 'Host', initials: 'HO', id: '1', role: 'RoleUser' }, stats: [], system: { adapter: 'WebView2', frameMs: 1, version: '0.9.3', maps: [], model: '' } });
+    });
+    await page.waitForSelector('#login-gate:not([hidden])');
+    await settle(page, 600);
+    let rects = await region();
+    const card = await box(page, '.login-card');
+    assert.equal(rects.length, 1, 'beim Anmelden nur die Karte');
+    assert.ok(rects[0][0] <= card.x && rects[0][0] + rects[0][2] >= card.x + card.width && area(rects) < 1920 * 1080 * 0.15, `Karte statt Vollbild: ${rects}`);
+
+    await page.click('.login-btn');
+    await page.evaluate(() => window.chrome.webview.emit({ type: 'auth', phase: 'signedIn', error: '', profile: { id: '190558638067163226', username: 'tako', displayName: 'Tako', avatarUrl: '' } }));
+    await page.waitForSelector('#login-gate', { state: 'hidden' });
+    await settle(page, 600);
+    rects = await region();
+    const top = await box(page, '#topbar'), w = await box(page, '#win');
+    assert.equal(rects.length, 2, 'Kopfleiste und Fenster');
+    assert.ok(rects.some(([x, y, rw, rh]) => x <= w.x && y <= w.y && x + rw >= w.x + w.width && y + rh >= w.y + w.height), 'Fenster liegt in der Fläche');
+    assert.ok(rects.some(([x, y, rw]) => x <= top.x && y <= top.y && x + rw >= top.x + top.width), 'Kopfleiste liegt in der Fläche');
+    assert.ok(area(rects) < 1920 * 1080 * 0.6, 'der Rest des Bildschirms bleibt frei');
+    assert.ok(Math.abs(w.x + w.width / 2 - 960) <= 2, `Fenster nach der Anmeldung mittig (${w.x})`);
+    assert.equal(await page.inputValue('#topbar .num'), '350', 'Kopfleiste nach der Anmeldung gefüllt');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('login-gate')).backdropFilter), 'none');
+
+    await page.click('[data-row="players.corner"] .dropdown');
+    await settle(page, 300);
+    assert.equal((await region()).length, 3, 'offene Auswahlliste kommt dazu');
+    await page.keyboard.press('Escape');
+    await page.mouse.move(5, 1070);
+    await page.keyboard.press('Insert');
+    await settle(page, 600);
+    assert.deepEqual(await region(), [], 'ausgeblendet fängt das Fenster nichts ab');
+    await page.close();
+});
+
 test('Verbindungen: im Host läuft die Anmeldung über die Brücke, die Profilkarte zeigt das Discord-Profil', async () => {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -570,6 +616,8 @@ test('Verbindungen: im Host läuft die Anmeldung über die Brücke, die Profilka
     assert.equal(await page.textContent('.login-status'), 'Finish signing in in your browser. This window picks up your profile automatically.');
     await page.evaluate(() => window.chrome.webview.emit({ type: 'auth', phase: 'signedIn', error: '', profile: { id: '190558638067163226', username: 'tako', displayName: 'Tako Hub', avatarUrl: '' } }));
     await page.waitForSelector('#login-gate', { state: 'hidden' });
+    const placed = await box(page, '#win');
+    assert.ok(Math.abs(placed.x + placed.width / 2 - 960) <= 2, `Fenster nach der Anmeldung mittig (${placed.x})`);
     await page.click('#tabs [data-tab="config"]');
     await settle(page, 300);
     assert.equal(await page.getAttribute('.profile', 'data-source'), 'discord');

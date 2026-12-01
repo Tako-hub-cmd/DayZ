@@ -9,6 +9,7 @@
 
 #include <WebView2.h>
 
+#include <algorithm>
 #include <cwchar>
 #include <filesystem>
 #include <functional>
@@ -174,6 +175,7 @@ public:
         hwnd_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP, kClassName, L"Nexus Overlay", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr,
                                 instance, this);
         if (!hwnd_) return false;
+        SetWindowRgn(hwnd_, CreateRectRgn(0, 0, 0, 0), FALSE);  // bis die Oberfläche ihre Flächen meldet, nichts abfangen
 
         SetEnvironmentVariableW(L"WEBVIEW2_DEFAULT_BACKGROUND_COLOR", L"00000000");  // kein weißes Aufblitzen beim Start
         const std::wstring userData = configDir_ + L"\\WebView2";
@@ -303,10 +305,35 @@ private:
         } else if (type == "logout" || type == "loginCancel") {
             auth_->signOut();
             reportAuth(true);
+        } else if (type == "region") {
+            applyRegion(message.value("rects", nlohmann::json::array()));
         } else {
             for (const std::string& reply : session_->handle(text)) post(reply);
         }
         return S_OK;
+    }
+
+    // Das Fenster fängt Klicks nur dort ab, wo die Oberfläche etwas zeigt; daneben bleiben Browser, Desktop und Spiel
+    // bedienbar. Die Rechtecke kommen in Gerätepixeln relativ zum Fenster (siehe reportRegion in web/js/app.js).
+    void applyRegion(const nlohmann::json& rects) {
+        HRGN region = CreateRectRgn(0, 0, 0, 0);
+        if (rects.is_array()) {
+            int count = 0;
+            for (const nlohmann::json& r : rects) {
+                if (++count > 64 || !r.is_array() || r.size() != 4) break;
+                int v[4];
+                bool ok = true;
+                for (int i = 0; i < 4; ++i) {
+                    ok = ok && r[i].is_number_integer();
+                    v[i] = ok ? std::clamp(r[i].get<int>(), 0, 100000) : 0;
+                }
+                if (!ok || v[2] == 0 || v[3] == 0) continue;
+                HRGN part = CreateRectRgn(v[0], v[1], v[0] + v[2], v[1] + v[3]);
+                CombineRgn(region, region, part, RGN_OR);
+                DeleteObject(part);
+            }
+        }
+        SetWindowRgn(hwnd_, region, TRUE);  // das System übernimmt die Region
     }
 
     // Meldet Änderungen der Anmeldung; mit force auch ohne Änderung. Endet die Anmeldung, endet die Abfrage.
