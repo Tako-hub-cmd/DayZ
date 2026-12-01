@@ -1,9 +1,10 @@
 // Verbindung zum Host (WebView2). Ohne Host – im Browser – antwortet ein Platzhalter mit Beispieldaten.
 //
 // Oberfläche -> Host:  ready | set {store, path, value} | slot {action, name, to?} | window {x, y}
-//                      | visible {value} | openProfile | import | export {name}
-// Host -> Oberfläche:  init {profile, prefs, slots, user, stats, system} | profile {profile, slot?}
-//                      | slots {slots} | visible {value} | stats {frameMs} | notice {text, detail?, tone?}
+//                      | visible {value} | openProfile | import | export {name} | quit
+// Host -> Oberfläche:  init {profile, prefs, slots, activeSlot, user, stats, system} | profile {profile, slot?}
+//                      | prefs {prefs} | slots {slots, activeSlot} | saved | visible {value} | stats {frameMs}
+//                      | notice {text, detail?, tone?}   (text ist eine ID aus Strings.def)
 
 export function createBridge(receive) {
     const sent = [];

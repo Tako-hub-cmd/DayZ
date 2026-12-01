@@ -304,7 +304,10 @@ export const STRINGS = {
   "StatusSlot": "Slot",
   "StatusFrame": "Frame",
   "NoPreview": "Keine Vorschau für diesen Tab",
-  "SlotNone": "kein Slot"
+  "SlotNone": "kein Slot",
+  "Quit": "Beenden",
+  "QuitTitle": "Programm beenden?",
+  "QuitText": "Das Overlay wird geschlossen. Nicht gespeicherte Änderungen gehen verloren."
  },
  "en": {
   "Empty": "",
@@ -610,6 +613,9 @@ export const STRINGS = {
   "StatusSlot": "Slot",
   "StatusFrame": "Frame",
   "NoPreview": "No preview for this tab",
-  "SlotNone": "no slot"
+  "SlotNone": "no slot",
+  "Quit": "Quit",
+  "QuitTitle": "Quit the program?",
+  "QuitText": "The overlay will close. Unsaved changes are lost."
  }
 };

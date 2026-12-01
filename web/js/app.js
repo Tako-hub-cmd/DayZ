@@ -240,7 +240,8 @@ function renderWindow() {
             h('span', { class: 'win-grip', html: icon('drag', 16) }), h('span', { class: 'win-icon', html: icon(tab.id, 18) }),
             h('h2', { id: 'win-heading' }, t(tab.name)), h('span', { class: 'crumb' }), h('span', { class: 'dirty', hidden: true }, t('Unsaved')), h('span', { class: 'spacer' }),
             h('button', { class: 'icon-btn', type: 'button', title: t('WindowCenter'), 'aria-label': t('WindowCenter'), html: icon('center', 16), onclick: centerWindow }),
-            h('button', { class: 'icon-btn', type: 'button', title: t('WindowHide'), 'aria-label': t('WindowHide'), html: icon('close', 16), onclick: () => setVisible(false) })),
+            h('button', { class: 'icon-btn', type: 'button', title: t('WindowHide'), 'aria-label': t('WindowHide'), html: icon('close', 16), onclick: () => setVisible(false) }),
+            h('button', { class: 'icon-btn', type: 'button', title: t('Quit'), 'aria-label': t('Quit'), dataset: { action: 'quit' }, html: icon('power', 16), onclick: quit })),
         h('div', { class: 'win-body' }, h('div', { class: `cards cols-${tab.columns}`, dataset: { tab: tab.id } }, columns), app.preview?.el),
         h('div', { class: 'win-foot' }, h('span', { class: 'foot-item' }, h('kbd', { class: 'foot-key' }), t('HintToggle')), h('span', { class: 'foot-item' }, t('HintDrag')),
             h('span', { class: 'spacer' }), h('span', { class: 'foot-sys' })));
@@ -409,6 +410,10 @@ function renderConfig(columns) {
 
 // ---------------------------------------------------------------- Meldungen, Sichtbarkeit, Tasten
 
+async function quit() {
+    if (await modal({ title: t('QuitTitle'), text: t('QuitText'), confirm: t('Quit'), danger: true })) bridge.send({ type: 'quit' });
+}
+
 function toast(text, tone = 'ok') {
     if (store.get('prefs', 'notifications') === false) return;
     const el = h('div', { class: `toast tone-${tone}` }, h('span', { class: 'toast-dot' }), text);
@@ -481,9 +486,14 @@ function receive(message) {
             if (message.activeSlot !== undefined) app.activeSlot = message.activeSlot;
             if (message.user) app.user = message.user;
             if (message.stats) app.stats = message.stats;
+            // Gemerkte Lage des Fensters, bevor gezeichnet wird.
+            app.position = message.prefs.menuCentered === false ? { x: message.prefs.menuX ?? 0, y: message.prefs.menuY ?? 0 } : null;
             store.replace('profile', message.profile);
             store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
             window.nexus.ready = true;
+            break;
+        case 'prefs':
+            store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
             break;
         case 'profile':
             store.replace('profile', message.profile);

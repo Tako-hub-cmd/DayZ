@@ -367,6 +367,36 @@ test('Host-Nachricht "init" ersetzt Profil und Einstellungen', async () => {
     await page.close();
 });
 
+test('Host: gemerkte Fensterposition, zurückgesetzte Einstellungen, Beenden', async () => {
+    const page = await open();
+    await settle(page);
+    await page.evaluate(() => {
+        const prefs = { ...window.nexus.store.snapshot('prefs'), menuCentered: false, menuX: 100, menuY: 200 };
+        window.nexus.receive({ type: 'init', profile: window.nexus.store.snapshot('profile'), prefs });
+    });
+    await settle(page, 200);
+    let b = await box(page, '#win');
+    assert.ok(Math.abs(b.x - 100) <= 1 && Math.abs(b.y - 200) <= 1, `Fenster an der gemerkten Stelle (${b.x}, ${b.y})`);
+
+    // Der Host lehnt einen Wert ab und schickt den gültigen Stand zurück.
+    await page.evaluate(() => window.nexus.receive({ type: 'prefs', prefs: { ...window.nexus.store.snapshot('prefs'), accentColor: '#00E5FF' } }));
+    await settle(page, 150);
+    assert.equal((await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'))).trim().toUpperCase(), '#00E5FF');
+    assert.equal(await page.evaluate(() => window.nexus.sent.some((m) => m.type === 'set' && m.path === 'accentColor')), false, 'Rückmeldung des Hosts wird nicht zurückgeschickt');
+    b = await box(page, '#win');
+    assert.ok(Math.abs(b.x - 100) <= 1, 'Position bleibt');
+
+    await page.click('#win [data-action="quit"]');
+    assert.ok(await page.locator('.modal').isVisible());
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.modal').count(), 0);
+    assert.equal(await page.evaluate(() => window.nexus.sent.some((m) => m.type === 'quit')), false, 'Esc bricht ab');
+    await page.click('#win [data-action="quit"]');
+    await page.click('.modal .btn-danger');
+    assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'quit' });
+    await page.close();
+});
+
 test('Vorschau lädt das eigene Modell mit Farben; ohne Knochen werden die Gelenke geschätzt', async () => {
     const page = await open();
     await settle(page, 600);
