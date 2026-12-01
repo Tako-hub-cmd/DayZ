@@ -72,7 +72,7 @@ bool Button::draw(const ImRect& r, const char* label) {
 }
 
 ImVec2 IconTabs::size(const Ui& ui, int count) {
-    return ImVec2(ui.px(36) * static_cast<float>(count) + ui.px(2) * static_cast<float>(count - 1) + ui.px(2) * 2, ui.px(32));
+    return ImVec2(ui.px(48) * static_cast<float>(count) + ui.px(2) * static_cast<float>(count - 1) + ui.px(2) * 2, ui.px(44));
 }
 
 bool IconTabs::draw(const ImRect& r, std::span<const Icon> icons, std::span<const char* const> tips, int& index) {
@@ -85,12 +85,13 @@ bool IconTabs::draw(const ImRect& r, std::span<const Icon> icons, std::span<cons
     ui_.fill(r, t.base, ui_.px(t.radiusOuter));
     ui_.frame(r, t.hairline);
 
-    const float pad = ui_.px(2), tabW = ui_.px(36), step = tabW + ui_.px(2);
+    // Zellen 48 x 40, Icon 22 px mit 2,4 px Strich, exakt auf die Mitte der gezeichneten Form zentriert und auf gleiche Formgröße gebracht.
+    const float pad = ui_.px(2), tabW = ui_.px(48), step = tabW + ui_.px(2);
     const float pos = anim(0, static_cast<float>(index), t.animSlow);
     const float ix = ImFloor(r.Min.x + pad + pos * step);
     const ImRect indicator(ix, r.Min.y + pad, ix + tabW, r.Max.y - pad);
-    ui_.fill(indicator, t.cardHigh, ui_.px(t.radiusControl));
-    ui_.fill(ImRect(ix + ui_.px(10), indicator.Max.y - ui_.px(2), ix + tabW - ui_.px(10), indicator.Max.y), t.accent);
+    ui_.fill(indicator, t.cardHigh, ui_.px(t.radiusOuter) - pad);
+    ui_.fill(ImRect(ix + ui_.px(14), indicator.Max.y - ui_.px(2), ix + tabW - ui_.px(14), indicator.Max.y), t.accent);
 
     for (int i = 0; i < n; ++i) {
         const float x = r.Min.x + pad + static_cast<float>(i) * step;
@@ -104,8 +105,8 @@ bool IconTabs::draw(const ImRect& r, std::span<const Icon> icons, std::span<cons
         }
         if (static_cast<size_t>(i) < tips.size()) ui_.tooltip(tabId, h, tab, tips[static_cast<size_t>(i)]);
         const float hov = ui_.anim(ui_.id(100 + i, id_), h.hovered ? 1.0f : 0.0f, t.animFast);
-        const ImU32 ink = i == index ? t.accent : Ui::mix(t.textMuted, t.text, hov);
-        ui_.icon(icons[static_cast<size_t>(i)], tab, disabled_ ? t.textDisabled : ink);
+        const ImU32 ink = i == index ? t.accent : Ui::mix(Ui::mix(t.textMuted, t.text, 0.35f), t.text, hov);
+        ui_.icon(icons[static_cast<size_t>(i)], tab, disabled_ ? t.textDisabled : ink, 22, 2.4f, 0.86f);
     }
 
     if (focused && !ui_.typing() && n > 0) {
@@ -169,6 +170,49 @@ bool SegmentTabs::draw(const ImRect& r, std::span<const char* const> labels, int
             changed = true;
         }
         if (ui_.focus.keyboard()) ui_.ring(ImRect(r.Min.x, r.Min.y + ui_.px(6), x, r.Max.y - ui_.px(6)), ui_.px(t.radiusControl));
+    }
+    return changed;
+}
+
+}  // namespace ui
+
+namespace ui {
+
+bool SegmentRow::draw(const ImRect& r, std::span<const char* const> labels, int& index) {
+    const theme::Tokens& t = ui_.t;
+    const int n = static_cast<int>(labels.size());
+    const bool focused = ui_.focus.add(id_, disabled_);
+    const float rad = ui_.px(t.radiusControl), line = ui_.px(1), cell = ui_.px(28);
+    bool changed = false;
+    ui_.fill(r, disabled_ ? t.card : t.base, rad);
+    ui_.frameCtl(r, disabled_ ? t.hairline : t.hairlineActive);
+    for (int i = 0; i < n; ++i) {
+        const float x = r.Min.x + line + static_cast<float>(i) * (cell + line);
+        const ImRect seg(x, r.Min.y + line, x + cell, r.Max.y - line);
+        const Hit h = ui_.hit(ui_.id(i, id_), seg, disabled_, false);
+        if (h.pressed) ui_.focus.set(id_, false);
+        if (h.clicked && index != i) {
+            index = i;
+            changed = true;
+        }
+        const float sel = ui_.anim(ui_.id(100 + i, id_), i == index ? 1.0f : 0.0f, t.animBase);
+        const float hov = ui_.anim(ui_.id(200 + i, id_), h.hovered ? 1.0f : 0.0f, t.animFast);
+        if (ImMax(sel, hov * 0.6f) > 0.01f) ui_.fill(seg, Ui::withAlpha(t.cardHigh, ImMax(sel, hov * 0.6f)));
+        // Gewählte Stufe: Unterstrich im Akzent. Stufen darüber sind mit einer dünnen Linie als "enthalten" markiert.
+        if (sel > 0.01f) ui_.fill(ImRect(seg.Min.x, seg.Max.y - ui_.px(2), seg.Max.x, seg.Max.y), Ui::withAlpha(disabled_ ? t.accentMuted : t.accent, sel));
+        else if (i > index) ui_.fill(ImRect(seg.Min.x, seg.Max.y - ui_.px(1), seg.Max.x, seg.Max.y), disabled_ ? t.hairline : t.accentMuted);
+        if (i > 0) ui_.vline(x - line, r.Min.y + line, r.Max.y - line, t.hairline);
+        ui_.textIn(seg, Align::Center, disabled_ ? t.textDisabled : (i >= index ? t.text : t.textMuted), Font::MonoSmall, labels[static_cast<size_t>(i)]);
+    }
+    if (focused && !ui_.typing() && n > 0) {
+        int next = index;
+        if (ui_.key(ImGuiKey_LeftArrow)) next = ImMax(0, index - 1);
+        if (ui_.key(ImGuiKey_RightArrow)) next = ImMin(n - 1, index + 1);
+        if (next != index) {
+            index = next;
+            changed = true;
+        }
+        if (ui_.focus.keyboard()) ui_.ring(r, rad);
     }
     return changed;
 }

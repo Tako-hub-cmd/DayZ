@@ -15,12 +15,12 @@ Alle Maße in Pixeln bei 100 %. Bei 125 % und 150 % wird jedes Maß einzeln auf 
 | text | `#E4E8EF` | Text, 15,1:1 auf Karte |
 | textMuted | `#78818F` | Nebentext, 4,73:1 auf Karte |
 | textDisabled | `#4A5261` | deaktivierte Controls |
-| accent | `#4C6EF5` | aktiv, Wert, Fokus |
+| accent | `#4C6EF5` | aktiv, Wert |
 | accentMuted | `#2A3B7A` | gewählter Chip, Textauswahl |
 | warning | `#E0A458` | Warnungen, Fehler |
 | success | `#4FA97A` | gültig, Health-Balken |
 | onAccent | `#06070A` | Schrift auf Akzentfläche, 4,66:1 |
-| focusRing | `#4C6EF5` | Fokusring, 4,03:1 auf cardHigh |
+| focusRing | `#E4E8EF` | Fokusring in der Textfarbe, nicht im Akzent; 14,19:1 auf cardHigh |
 
 | Maß | Wert |
 | --- | --- |
@@ -35,67 +35,77 @@ Alle Maße in Pixeln bei 100 %. Bei 125 % und 150 % wird jedes Maß einzeln auf 
 | Korn | 3,5 % Deckkraft, eine Kachel 128 x 128 |
 | Fokusring | 2 breit, 2 Abstand |
 
-## Maße der Hauptansicht bei 1600 x 1000
+## Maße bei 1600 x 1000
 
 | Element | x | y | Breite | Höhe |
 | --- | --- | --- | --- | --- |
-| Topbar | 360 | 16 | 880 | 56 |
-| Icon-Pill (6 Tabs je 36 x 28) | 544 | 28 | 230 | 32 |
-| Avatar (Durchmesser 26), Badge 48 x 14 darunter | 1176 | 22 | 48 | 44 |
-| Große Karte | 24 | 88 | 1552 | 608 |
-| Tab-Reihe | 24 | 88 | 1552 | 40 |
-| Suchfeld | 1324 | 94 | 240 | 28 |
-| Karte Boxes / Filters | 36 / 563 | 140 | 515 | 260 |
-| Karte Others / Loot | 36 / 563 | 412 | 515 | 272 |
-| Viewport | 1091 | 140 | 473 | 544 |
+| Topbar | 24 | 16 | 1552 | 56 |
+| Breadcrumb (Modul, darunter „Modul > Gruppe" in Mono, gedämpft) | 40 | 28 | 160 | 32 |
+| Icon-Pill (6 Zellen je 48 x 40, Abstand 2, Polster 2) | 216 | 22 | 302 | 44 |
+| Distanz: Regler und Zahlenfeld mit Einheit | 862 / 1184 | 30 | 308 / 72 | 28 |
+| Suchfeld | 1276 | 30 | 220 | 28 |
+| Avatar (Durchmesser 26), Rollen-Badge darunter | 1512 | 22 | 48 | 44 |
+| Große Karte (bis zum unteren Fensterrand, 16 Rand) | 24 | 88 | 1552 | 896 |
+| Spalte 1 / Spalte 2 | 36 / 563 | 100 | 515 | bis 972 |
+| Rechts-Panel | 1091 | 100 | 473 | 872 |
 
-Kartenaufbau: 12 Polster, 24 Kopf (Versaltitel, Hairline), dann Zeilen zu 28, 12 Polster.
-Controls: Schalter 36 x 18, Kästchen 16 x 16, Zahlenfeld 80 x 22, Dropdown 160 x 22, Chip 24 hoch,
-Regler 44 hoch (Spur 2, Griff 10 x 16, Kerben 4 und 7, Beschriftung 11).
+Icon-Tabs: Icon 22 px, Strich 2,4 px. Jedes Icon wird auf die Mitte seiner gezeichneten Form zentriert und so
+skaliert, dass die Form 86 % der Kantenlänge füllt; damit wirken alle sechs gleich groß. Aktiv: Akzentfarbe,
+hellere Zelle, Unterstrich 2 px. Die Position des Unterstrichs trägt den Zustand, nicht nur die Farbe.
+
+Kartenaufbau: 12 Polster, 24 Kopf (Versaltitel, Hairline), dann Zeilen zu 28, 12 Polster. Die jeweils letzte
+Karte einer Spalte reicht bis zum unteren Rand. Unteroptionen sind 20 eingerückt und mit einer Führungslinie
+an die Elternzeile gebunden.
+Controls: Schalter 36 x 18, Farbfeld 28 x 18, Zahlenfeld 72 x 22, Dropdown 160 x 22, Chip 24 hoch,
+Segment-Reihe 22 hoch, Regler kompakt 28 hoch (Spur 2, Griff 10 x 14, Kerben).
 
 ## Verhalten und Grenzwerte
 
-**Hauptansicht (ESP)**
-- Schalter: Klick auf die ganze Zeile, Leertaste/Enter, Pfeil links = aus, rechts = an. 160 ms.
-- `Boxes` aus sperrt Filled, Corner, Line Width, Fill Opacity, Color und Name Bar.
-- Line Width 0,5 bis 4,0 px in 0,5-Schritten. Fill Opacity 0 bis 60 % in 2er-Schritten.
-- Distance 50 bis 1200 m, Rastung 10. Der Regler rastet beim Ziehen an den Hauptkerben (alle 200 m) ein,
-  Alt hebt das auf. Zahlenfeld: 4 px Ziehen = ein Schritt, Umschalt = zehn Schritte, Doppelklick oder Enter
-  öffnet die Direkteingabe, Werte außerhalb werden auf die Grenze gesetzt, Esc verwirft.
-- Weapon Tiers: fünf Chips, mehrere wählbar. Die Waffe im Viewport erscheint nur, wenn ihr Tier gewählt ist.
-- „Alle Kategorien" ist an, aus oder gemischt und schaltet alle acht Chips gemeinsam.
-- Suchfeld: nicht passende Zeilen werden abgedunkelt und gesperrt, das Layout bleibt stehen.
-- Viewport: Ziehen dreht die Kamera (gedämpft, Nachlauf), Umschalt+Ziehen dreht das Modell, Rad zoomt
-  (2,6 bis 8 m), Doppelklick oder Pos1 setzt zurück. Box-Stil, Füllung, Linienstärke, Farbe, Skelett, Name,
-  Distanz, Health-Balken, Kopfpunkt und Snaplines wirken sofort. Liegt das Ziel (184 m) jenseits der
-  eingestellten Distanz, verschwindet das Overlay und ein Hinweis erscheint.
+**Überall**
+- Ein Schalter-System: der Knopf ist immer gefüllt, seine Lage trägt den Zustand (links aus, rechts an, Mitte
+  gemischt), dazu Marke im Knopf. Klick auf die ganze Zeile, Leertaste/Enter, Pfeil links = aus, rechts = an.
+- Abhängige Unteroptionen sind gesperrt, solange die Elternoption aus ist, und werden beim Tabben übersprungen.
+- Farbfeld: öffnet eine Palette aus den Theme-Farben; Pfeile wählen, Enter übernimmt, Esc verwirft.
+- Fokusring in der Textfarbe (`#E4E8EF`), nicht in der Akzentfarbe.
+- Distanz (Topbar): 50 bis 1200 m, Rastung 10, Vorgabe 350. Doppelklick oder Enter im Zahlenfeld öffnet die
+  Direkteingabe; Werte außerhalb werden auf die Grenze gesetzt, Esc verwirft. Sie gilt für alle Tabs, das
+  Panel zeigt denselben Wert oben rechts.
+- Suche (Topbar, Strg+K): durchsucht die Optionen aller Tabs. Enter oder Klick springt in den Tab und markiert
+  die Zeile für kurze Zeit.
 
-**Radar**
-- Quadratische Karte, drei Entfernungsringe, Zoom 50 bis 1200 m (Rastung 10) bis zum Rand.
-- „Mit Blick drehen" dreht die Karte animiert auf die Blickrichtung; die Nordmarke wandert mit.
-- Blips: groß = Spieler und Fahrzeuge, klein = Infizierte, Tiere, Loot. Die Art steckt in der Form.
-- Höhenindikator: Pfeil und Differenz ab 3 m Höhenunterschied.
-- Kartenauswahl als Dropdown mit Suchfilter (ab sieben Einträgen).
+**Spieler**: Boxen (Boxes, Filled, Ecken-Stil eckig/abgerundet/Bracket, Linienstärke 1 bis 4 px, Fülltransparenz
+0 bis 100 %, Farbe), Elemente (Skelett, Name, Health-Balken, Waffe in Hand, Distanz-Label, Head Dot, SnapLines,
+je mit Farbe), Genauigkeit (Sichtlinie prüfen, Nur lebende, Nur bewaffnete, Team-Markierung).
 
-**Builder**
-- Slot-Liste mit Name, Datum, Schema-Version und Status. Pfeile wählen, Enter lädt, Entf löscht, F2 benennt um.
-- Namen: 1 bis 40 Zeichen, ohne `\ / : * ? " < > |`, nicht doppelt.
-- Löschen immer über das Bestätigungsmodal. Esc und „Abbrechen" lassen die Datei unberührt.
-- Laden: ältere Stände (v1, v2) werden angehoben und im aktuellen Format zurückgeschrieben. Defekte,
-  schemawidrige und zu neue Dateien werden nicht geladen; die Meldung nennt den betroffenen Schlüssel.
-- Schreiben geht zuerst in eine temporäre Datei, dann wird ersetzt.
+**Infizierte**: Boxen wie oben, Elemente (Skelett, Typ-Label, Health-Balken), Filter (Typen Normal, Runner,
+Brute, Screamer als Kästchenraster, Nur aggressive, Anzahl-Limit 1 bis 200).
 
-**Profil**: Avatar, Rollen-Badge, Statistik, Verlauf (rollt mit Pfeilen und Rad), Aktionen für den geladenen Slot.
+**Loot**: Kategorien (Hauptschalter an/aus/gemischt, acht Chips mit Zählern), Qualität (Nur Tier >= 1 bis 5 als
+Segment-Reihe, Nur mit Zustand, Mindestwert 0 bis 1000), Darstellung (Entfernung, Name, Container, Leichen),
+Filter (Suchfeld, „-wort" schließt aus; Maximale Trefferzahl 10 bis 500). Die Zähler der Chips werden in jedem
+Frame aus den Stub-Einträgen und den aktuellen Filtern samt Distanz berechnet.
 
-**Anmeldung**: 360 x 424, zentriert. Zustände bereit, lädt (0,9 s, Eingaben gesperrt, Ring im Knopf), Fehler
-(Warnfarbe an Feld und Statuszeile, Fokus zurück im Passwortfeld). Keine echte Anmeldung: der Stub lehnt leere
-Felder und Passwörter unter vier Zeichen ab.
+**Welt**: Umgebung (Gras, Tageszeit 0 bis 24 h in 0,5-Schritten, Wetter, Nebel 0 bis 100 %), Objekte (Fahrzeuge,
+Tiere, Leichen, Container, Türen, Basen), Kamera (Freecam, Sichtweite 500 bis 5000 m, Sichtfeld 60 bis 120 Grad).
 
-**System**: Sprache, Skalierung (automatisch, 100, 125, 150 %), Hochkontrast, Bewegung reduzieren, Korn,
-Backend (Direct3D 11 oder 12, sofort umgeschaltet), Bildrate 30 bis 240 fps.
+**Radar**: Karte, Zoom 50 bis 1200 m, Mit Blick drehen, Ebenen Spieler/Infizierte/Loot/Fahrzeuge je mit Farbe,
+Höhenindikator, Hintergrund 0 bis 100 %.
 
-**Warnungen**: Leerzustand, solange der Provider nichts meldet. **Liste**: Tabelle mit Suche und Scrollbar.
-**Bausteine**: jedes Control in jedem Zustand, darunter der Schalter bei 50 % und der gegriffene Regler.
+**Konfiguration**: Slots (speichern, laden, umbenennen, duplizieren, löschen nur über Bestätigung, Import und
+Export; Namen 1 bis 40 Zeichen ohne `\ / : * ? " < > |`), Profilblock, Sprache, Skalierung (automatisch, 100,
+125, 150 %), Bewegung reduzieren, Hochkontrast, Korn, Backend, Bildrate 30 bis 240 fps, vier Hotkeys (Feld
+anklicken, Taste drücken, Esc bricht ab). Ältere Stände (v1 bis v3) werden beim Laden angehoben; defekte,
+schemawidrige und zu neue Dateien werden nicht geladen, die Meldung nennt den betroffenen Schlüssel.
+
+**Rechts-Panel**
+- Spieler, Infizierte: Modell im Viewport mit Orbit-Kamera (Ziehen dreht gedämpft mit Nachlauf, Umschalt+Ziehen
+  dreht das Modell, Rad zoomt, Doppelklick oder Pos1 setzt zurück), Bodenraster, Vignette, Achsenkreuz unten
+  links. Alle Optionen des Tabs wirken sofort. Health-Balken in vier Stufen nach Blutwert; der Regler darunter
+  stellt den Blutwert der Vorschau. Liegt das Ziel jenseits der Distanz, verschwindet das Overlay und ein
+  Hinweis nennt den Grund.
+- Loot: Objekt im Viewport, darunter die nächsten Treffer nach den aktuellen Filtern.
+- Welt: Szene; Tageszeit, Wetter, Nebel, Objekte und Sichtfeld wirken sofort.
+- Radar: Radar-Vorschau mit den gewählten Ebenen. Konfiguration: Details des gewählten Slots.
 
 ## Abweichungen und bekannte Grenzen
 
@@ -105,8 +115,11 @@ Backend (Direct3D 11 oder 12, sofort umgeschaltet), Bildrate 30 bis 240 fps.
 - **Akzent als Schrift:** Kartenüberschriften in `#4C6EF5` erreichen auf der Karte 4,30:1.
 - **Gedämpfter Text auf cardHigh:** 4,43:1. Hinweise in Hover-Zeilen wechseln deshalb auf die Textfarbe.
 - **Schrift auf Akzent:** `#0B0D11` käme auf 4,497:1, deshalb `onAccent = #06070A`.
-- **Alle Zustände in einem Bild:** Fokus im Suchfeld, offenes Dropdown und gegriffener Regler schließen sich
-  in einer laufenden Anwendung aus. Sie sind einzeln erreichbar; die Ansicht Bausteine zeigt sie nebeneinander.
+- **Health-Farben:** Der Balken nutzt nur Farben der Palette (Erfolg, Warnung, gedämpft); ein eigenes Rot
+  gibt es im Theme nicht. Die Stufe steckt zusätzlich in der Zahl der gefüllten Segmente.
+- **Theme neu laden:** nur beim Start und beim Umschalten von Hochkontrast, nicht mehr per Taste.
+- **Canvas-Bild:** Das Bild aus dem Vorlauf zeigt noch die alte Tab-Struktur und wurde nicht nachgezogen.
+  Maßgeblich sind die Bilder in `docs/snapshots/`.
 - **Gamma:** Die Glyphendeckung wird beim Rastern mit einer Kurve (1,45) angehoben. Das Blending selbst
   bleibt im sRGB-Raum.
 
@@ -116,11 +129,14 @@ Geprüft in dieser Abgabe (Linux, `tests/snapshot`, sowie Kreuzübersetzung mit 
 1.93.0 docking):
 
 - Das vollständige Programm übersetzt und linkt als Windows-x64-EXE ohne Warnungen (`-Wall -Wextra`).
-- UI-Schicht: 43 Tab-Stopps der ESP-Ansicht zyklisch und ohne Dopplung, Umschalt+Tab, Esc-Ebenen, Fokusfalle
-  im Modal, Dropdown per Tastatur, Zeilenklick, Regler-Rastung, Anmeldezustände.
-- Konfiguration: Migration v1 und v2, defekte Datei, Schema-Verletzung, zu neue Version, unbekannter Schlüssel.
-- Null Allokationen in 120 eingeschwungenen Frames der UI; UI-Aufbau im Mittel 0,04 ms.
-- Layout bei 100, 125 und 150 % sowie bei 1280 x 720.
+- UI-Schicht: Tab-Reihenfolge in allen sechs Tabs zyklisch und ohne Dopplung (19 bis 33 Stopps), gesperrte
+  Unteroptionen übersprungen, Esc-Ebenen, Fokusfalle im Modal, Dropdown und Farbfeld per Tastatur, Distanz
+  in der Topbar, Suche mit Sprung und Markierung, Chip-Zähler gegen eine Handzählung.
+- Jede Option und jeder Wert kommt in genau einem Tab vor (62 Optionen, aus den Tabellen geprüft).
+- Konfiguration: Migration v1, v2 und v3, defekte Datei, Schema-Verletzung, ungültige Farbe, zu neue Version,
+  unbekannter Schlüssel, verlustfreies Schreiben und Lesen.
+- Null Allokationen in 6 x 120 eingeschwungenen Frames der UI; UI-Aufbau höchstens 0,1 ms (nur CPU-Anteil).
+- Layout bei 100, 125 und 150 % sowie bei 1280 x 720, dazu Hochkontrast.
 
 **Nicht geprüft**, weil hier weder Windows noch eine GPU zur Verfügung stand:
 

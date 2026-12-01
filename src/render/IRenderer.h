@@ -14,18 +14,34 @@ namespace render {
 
 enum class Backend : int { DX11 = 0, DX12 = 1 };
 
+enum class Mesh : int { Humanoid = 0, Cube = 1, Pyramid = 2, Count_ };
+
+// Ein Objekt der Vorschauszene: Netz, Lage, Grundfarbe (RGBA 0..1).
+struct ViewportItem {
+    Mesh mesh = Mesh::Cube;
+    core::Mat4 model;
+    float color[4] = {0, 0, 0, 1};
+};
+
+inline constexpr int kMaxViewportItems = 48;
+
 // Zustand des 3D-Viewports für einen Frame. Farben als RGBA 0..1.
 struct ViewportFrame {
     int width = 0, height = 0;  // Gerätepixel
-    core::Mat4 view, proj, model;
+    core::Mat4 view, proj;
     core::Vec3 eye;
-    bool skeleton = false;
+    ViewportItem items[kMaxViewportItems];
+    int itemCount = 0;
+    bool skeleton = false;       // Wireframe-Skelett als Overlay-Pass
+    core::Mat4 skeletonModel;
+    bool floorGrid = true;
     float background[4] = {0, 0, 0, 1};
-    float base[4] = {0, 0, 0, 1};
     float rim[4] = {0, 0, 0, 1};
     float grid[4] = {0, 0, 0, 1};
     float bone[4] = {0, 0, 0, 1};
     float vignette = 0;
+    float fog = 0;    // Dichte je Meter
+    float light = 1;  // Helligkeit des Hauptlichts
 };
 
 class IViewport3D {

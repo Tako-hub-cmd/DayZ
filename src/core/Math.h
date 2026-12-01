@@ -71,6 +71,24 @@ inline Mat4 rotationY(float a) {
     return r;
 }
 
+inline Mat4 rotationX(float a) {
+    Mat4 r;
+    const float c = std::cos(a), s = std::sin(a);
+    r.m[1][1] = c;
+    r.m[1][2] = s;
+    r.m[2][1] = -s;
+    r.m[2][2] = c;
+    return r;
+}
+
+inline Mat4 scaling(Vec3 s) {
+    Mat4 r;
+    r.m[0][0] = s.x;
+    r.m[1][1] = s.y;
+    r.m[2][2] = s.z;
+    return r;
+}
+
 inline Mat4 lookAtLH(Vec3 eye, Vec3 at, Vec3 up) {
     const Vec3 z = normalize(at - eye);
     const Vec3 x = normalize(cross(up, z));

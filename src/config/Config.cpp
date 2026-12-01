@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <ctime>
@@ -18,9 +19,9 @@ namespace fs = std::filesystem;
 
 fs::path toPath(const std::string& utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
-enum class Type { Bool, Int, Float, BoolArray };
+enum class Type { Bool, Int, Float, BoolArray, Color, Text };
 
-// Eine Zeile je Schlüssel: Abschnitt, Name, Typ, Grenzwerte, Lage im Profil.
+// Eine Zeile je Schlüssel: Abschnitt ("" = Wurzel), Name, Typ, Grenzwerte, Lage im Profil.
 // Diese Tabelle ist die einzige Quelle für Lesen, Schreiben, Prüfen und das JSON-Schema.
 struct Field {
     const char* section;
@@ -31,50 +32,91 @@ struct Field {
     int count;
 };
 
-#define ESP(member) offsetof(Profile, esp) + offsetof(Esp, member)
-#define RADAR(member) offsetof(Profile, radar) + offsetof(Radar, member)
+#define F(section, key, type, lo, hi, member, count) {section, key, Type::type, lo, hi, offsetof(Profile, member), count}
+#define BOX(section, m)                                                                                      \
+    F(section, "boxes", Bool, 0, 1, m.box.enabled, 1), F(section, "filled", Bool, 0, 1, m.box.filled, 1),    \
+    F(section, "corner", Int, 0, 2, m.box.corner, 1), F(section, "lineWidth", Float, 1, 4, m.box.lineWidth, 1), \
+    F(section, "fillOpacity", Float, 0, 100, m.box.fillOpacity, 1), F(section, "color", Color, 0, 0, m.box.color, 1)
 
 const Field kFields[] = {
-    {"esp", "boxes", Type::Bool, 0, 1, ESP(boxes), 1},
-    {"esp", "filled", Type::Bool, 0, 1, ESP(filled), 1},
-    {"esp", "corner", Type::Int, 0, 2, ESP(corner), 1},
-    {"esp", "lineWidth", Type::Float, 0.5, 4.0, ESP(lineWidth), 1},
-    {"esp", "fillOpacity", Type::Float, 0, 60, ESP(fillOpacity), 1},
-    {"esp", "color", Type::Int, 0, 4, ESP(color), 1},
-    {"esp", "visibleOnly", Type::Bool, 0, 1, ESP(visibleOnly), 1},
-    {"esp", "tiers", Type::BoolArray, 0, 1, ESP(tiers), kWeaponTiers},
-    {"esp", "distance", Type::Float, 50, 1200, ESP(distance), 1},
-    {"esp", "players", Type::Bool, 0, 1, ESP(players), 1},
-    {"esp", "infected", Type::Bool, 0, 1, ESP(infected), 1},
-    {"esp", "animals", Type::Bool, 0, 1, ESP(animals), 1},
-    {"esp", "vehicles", Type::Bool, 0, 1, ESP(vehicles), 1},
-    {"esp", "skeleton", Type::Bool, 0, 1, ESP(skeleton), 1},
-    {"esp", "healthBar", Type::Bool, 0, 1, ESP(healthBar), 1},
-    {"esp", "nameBar", Type::Bool, 0, 1, ESP(nameBar), 1},
-    {"esp", "weapon", Type::Bool, 0, 1, ESP(weapon), 1},
-    {"esp", "distanceTag", Type::Bool, 0, 1, ESP(distanceTag), 1},
-    {"esp", "headDot", Type::Bool, 0, 1, ESP(headDot), 1},
-    {"esp", "snaplines", Type::Int, 0, 2, ESP(snaplines), 1},
-    {"esp", "lootCat", Type::BoolArray, 0, 1, ESP(lootCat), kLootCategories},
-    {"esp", "lootTier3", Type::Bool, 0, 1, ESP(lootTier3), 1},
-    {"esp", "lootDistance", Type::Bool, 0, 1, ESP(lootDistance), 1},
-    {"esp", "lootContainers", Type::Bool, 0, 1, ESP(lootContainers), 1},
-    {"esp", "lootCorpses", Type::Bool, 0, 1, ESP(lootCorpses), 1},
-    {"radar", "enabled", Type::Bool, 0, 1, RADAR(enabled), 1},
-    {"radar", "map", Type::Int, 0, 63, RADAR(map), 1},
-    {"radar", "zoom", Type::Float, 50, 1200, RADAR(zoom), 1},
-    {"radar", "rotate", Type::Bool, 0, 1, RADAR(rotate), 1},
-    {"radar", "altitude", Type::Bool, 0, 1, RADAR(altitude), 1},
-    {"radar", "grid", Type::Bool, 0, 1, RADAR(grid), 1},
-    {"radar", "players", Type::Bool, 0, 1, RADAR(players), 1},
-    {"radar", "infected", Type::Bool, 0, 1, RADAR(infected), 1},
-    {"radar", "animals", Type::Bool, 0, 1, RADAR(animals), 1},
-    {"radar", "vehicles", Type::Bool, 0, 1, RADAR(vehicles), 1},
-    {"radar", "loot", Type::Bool, 0, 1, RADAR(loot), 1},
+    F("", "distance", Float, 50, 1200, distance, 1),
+
+    BOX("players", players),
+    F("players", "skeleton", Bool, 0, 1, players.skeleton, 1),
+    F("players", "skeletonColor", Color, 0, 0, players.skeletonColor, 1),
+    F("players", "name", Bool, 0, 1, players.name, 1),
+    F("players", "nameColor", Color, 0, 0, players.nameColor, 1),
+    F("players", "health", Bool, 0, 1, players.health, 1),
+    F("players", "healthColor", Color, 0, 0, players.healthColor, 1),
+    F("players", "weapon", Bool, 0, 1, players.weapon, 1),
+    F("players", "weaponColor", Color, 0, 0, players.weaponColor, 1),
+    F("players", "distanceLabel", Bool, 0, 1, players.distanceLabel, 1),
+    F("players", "distanceColor", Color, 0, 0, players.distanceColor, 1),
+    F("players", "headDot", Bool, 0, 1, players.headDot, 1),
+    F("players", "headDotColor", Color, 0, 0, players.headDotColor, 1),
+    F("players", "snaplines", Bool, 0, 1, players.snaplines, 1),
+    F("players", "snapColor", Color, 0, 0, players.snapColor, 1),
+    F("players", "lineOfSight", Bool, 0, 1, players.lineOfSight, 1),
+    F("players", "aliveOnly", Bool, 0, 1, players.aliveOnly, 1),
+    F("players", "armedOnly", Bool, 0, 1, players.armedOnly, 1),
+    F("players", "teamMark", Bool, 0, 1, players.teamMark, 1),
+    F("players", "teamColor", Color, 0, 0, players.teamColor, 1),
+
+    BOX("infected", infected),
+    F("infected", "skeleton", Bool, 0, 1, infected.skeleton, 1),
+    F("infected", "skeletonColor", Color, 0, 0, infected.skeletonColor, 1),
+    F("infected", "typeLabel", Bool, 0, 1, infected.typeLabel, 1),
+    F("infected", "typeColor", Color, 0, 0, infected.typeColor, 1),
+    F("infected", "health", Bool, 0, 1, infected.health, 1),
+    F("infected", "healthColor", Color, 0, 0, infected.healthColor, 1),
+    F("infected", "types", BoolArray, 0, 1, infected.types, kInfectedTypes),
+    F("infected", "aggressiveOnly", Bool, 0, 1, infected.aggressiveOnly, 1),
+    F("infected", "limit", Float, 1, 200, infected.limit, 1),
+
+    F("loot", "categories", BoolArray, 0, 1, loot.cats, kLootCategories),
+    F("loot", "minTier", Int, 1, 5, loot.minTier, 1),
+    F("loot", "conditionOnly", Bool, 0, 1, loot.conditionOnly, 1),
+    F("loot", "minValue", Float, 0, 1000, loot.minValue, 1),
+    F("loot", "showDistance", Bool, 0, 1, loot.showDistance, 1),
+    F("loot", "name", Bool, 0, 1, loot.name, 1),
+    F("loot", "containers", Bool, 0, 1, loot.containers, 1),
+    F("loot", "corpses", Bool, 0, 1, loot.corpses, 1),
+    F("loot", "filter", Text, 0, 63, loot.filter, 64),
+    F("loot", "maxHits", Float, 10, 500, loot.maxHits, 1),
+
+    F("world", "grass", Bool, 0, 1, world.grass, 1),
+    F("world", "timeOfDay", Float, 0, 24, world.timeOfDay, 1),
+    F("world", "weather", Int, 0, 3, world.weather, 1),
+    F("world", "fog", Float, 0, 100, world.fog, 1),
+    F("world", "vehicles", Bool, 0, 1, world.vehicles, 1),
+    F("world", "animals", Bool, 0, 1, world.animals, 1),
+    F("world", "corpses", Bool, 0, 1, world.corpses, 1),
+    F("world", "containers", Bool, 0, 1, world.containers, 1),
+    F("world", "doors", Bool, 0, 1, world.doors, 1),
+    F("world", "bases", Bool, 0, 1, world.bases, 1),
+    F("world", "freecam", Bool, 0, 1, world.freecam, 1),
+    F("world", "viewDistance", Float, 500, 5000, world.viewDistance, 1),
+    F("world", "fov", Float, 60, 120, world.fov, 1),
+
+    F("radar", "map", Int, 0, 63, radar.map, 1),
+    F("radar", "zoom", Float, 50, 1200, radar.zoom, 1),
+    F("radar", "rotate", Bool, 0, 1, radar.rotate, 1),
+    F("radar", "players", Bool, 0, 1, radar.players, 1),
+    F("radar", "playerColor", Color, 0, 0, radar.playerColor, 1),
+    F("radar", "infected", Bool, 0, 1, radar.infected, 1),
+    F("radar", "infectedColor", Color, 0, 0, radar.infectedColor, 1),
+    F("radar", "loot", Bool, 0, 1, radar.loot, 1),
+    F("radar", "lootColor", Color, 0, 0, radar.lootColor, 1),
+    F("radar", "vehicles", Bool, 0, 1, radar.vehicles, 1),
+    F("radar", "vehicleColor", Color, 0, 0, radar.vehicleColor, 1),
+    F("radar", "altitude", Bool, 0, 1, radar.altitude, 1),
+    F("radar", "background", Float, 0, 100, radar.background, 1),
 };
 
-#undef ESP
-#undef RADAR
+#undef BOX
+#undef F
+
+const char* const kSections[] = {"players", "infected", "loot", "world", "radar"};
 
 template <class T>
 T& at(Profile& p, size_t offset) {
@@ -87,10 +129,36 @@ const T& at(const Profile& p, size_t offset) {
 
 LoadResult fail(LoadStatus status, std::string detail, int version = 0) { return {status, version, std::move(detail)}; }
 
+int hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool parseColor(const std::string& s, Rgb& out) {
+    if (s.size() != 7 || s[0] != '#') return false;
+    std::uint32_t v[3];
+    for (int i = 0; i < 3; ++i) {
+        const int hi = hexDigit(s[static_cast<size_t>(1 + i * 2)]), lo = hexDigit(s[static_cast<size_t>(2 + i * 2)]);
+        if (hi < 0 || lo < 0) return false;
+        v[i] = static_cast<std::uint32_t>(hi * 16 + lo);
+    }
+    out = 0xFF000000u | (v[2] << 16) | (v[1] << 8) | v[0];
+    return true;
+}
+
+std::string formatColor(Rgb c) {
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", static_cast<unsigned>(c & 0xFF), static_cast<unsigned>((c >> 8) & 0xFF), static_cast<unsigned>((c >> 16) & 0xFF));
+    return buf;
+}
+
 // ---- Migration ---------------------------------------------------------------------------------
 // v1: flach, "corner" als Text, "distance" in Metern, Loot-Kategorien als Bitmaske "loot".
 // v2: Abschnitt "esp", "corner" als Zahl, Distanz heißt "maxDistance", Bitmaske "lootCategories".
-// v3: "distance", "lootCat" als Feld von Wahrheitswerten, neuer Abschnitt "radar".
+// v3: "esp" mit "distance" und "lootCat", dazu "radar".
+// v4: Abschnitte je Tab (players, infected, loot, world, radar), Distanz global, Farben als "#RRGGBB".
 
 bool migrate1to2(json& j) {
     json esp = json::object();
@@ -130,50 +198,123 @@ bool migrate2to3(json& j) {
     return true;
 }
 
+bool migrate3to4(json& j) {
+    const json esp = j.contains("esp") && j["esp"].is_object() ? j["esp"] : json::object();
+    const json oldRadar = j.contains("radar") && j["radar"].is_object() ? j["radar"] : json::object();
+    json out = {{"version", 4}};
+    json players = json::object(), loot = json::object(), world = json::object(), radar = json::object();
+    auto move = [](const json& from, const char* key, json& to, const char* newKey) {
+        if (from.contains(key)) to[newKey] = from[key];
+    };
+    if (esp.contains("distance")) out["distance"] = esp["distance"];
+    move(esp, "boxes", players, "boxes");
+    move(esp, "filled", players, "filled");
+    move(esp, "corner", players, "corner");
+    move(esp, "skeleton", players, "skeleton");
+    move(esp, "healthBar", players, "health");
+    move(esp, "nameBar", players, "name");
+    move(esp, "weapon", players, "weapon");
+    move(esp, "distanceTag", players, "distanceLabel");
+    move(esp, "headDot", players, "headDot");
+    move(esp, "visibleOnly", players, "lineOfSight");
+    if (esp.contains("lineWidth") && esp["lineWidth"].is_number()) {
+        const double w = std::round(esp["lineWidth"].get<double>());
+        players["lineWidth"] = w < 1 ? 1.0 : (w > 4 ? 4.0 : w);
+    }
+    move(esp, "fillOpacity", players, "fillOpacity");
+    if (esp.contains("snaplines") && esp["snaplines"].is_number_integer()) players["snaplines"] = esp["snaplines"].get<int>() != 0;
+    if (esp.contains("color") && esp["color"].is_number_integer()) {
+        // v3 kannte fünf feste Farben, v4 speichert den Farbwert.
+        static const char* const palette[] = {"#4C6EF5", "#E4E8EF", "#E0A458", "#4FA97A", "#78818F"};
+        const int index = esp["color"].get<int>();
+        players["color"] = palette[index < 0 || index > 4 ? 0 : index];
+    }
+    move(esp, "lootCat", loot, "categories");
+    if (esp.contains("lootTier3") && esp["lootTier3"].is_boolean()) loot["minTier"] = esp["lootTier3"].get<bool>() ? 3 : 1;
+    move(esp, "lootDistance", loot, "showDistance");
+    move(esp, "lootContainers", loot, "containers");
+    move(esp, "lootCorpses", loot, "corpses");
+    move(esp, "vehicles", world, "vehicles");
+    move(esp, "animals", world, "animals");
+    for (const char* key : {"map", "zoom", "rotate", "altitude", "players", "infected", "vehicles", "loot"}) move(oldRadar, key, radar, key);
+    out["players"] = players;
+    out["loot"] = loot;
+    out["world"] = world;
+    out["radar"] = radar;
+    j = out;
+    return true;
+}
+
 // ---- Schema-Prüfung ----------------------------------------------------------------------------
+
+LoadResult readValue(const Field& f, const json& v, const std::string& where, Profile& p) {
+    switch (f.type) {
+        case Type::Bool:
+            if (!v.is_boolean()) return fail(LoadStatus::Invalid, where);
+            at<bool>(p, f.offset) = v.get<bool>();
+            break;
+        case Type::Int: {
+            if (!v.is_number_integer()) return fail(LoadStatus::Invalid, where);
+            const long long n = v.get<long long>();
+            if (n < static_cast<long long>(f.min) || n > static_cast<long long>(f.max)) return fail(LoadStatus::Invalid, where);
+            at<int>(p, f.offset) = static_cast<int>(n);
+            break;
+        }
+        case Type::Float: {
+            if (!v.is_number()) return fail(LoadStatus::Invalid, where);
+            const double d = v.get<double>();
+            if (!(d >= f.min && d <= f.max)) return fail(LoadStatus::Invalid, where);
+            at<float>(p, f.offset) = static_cast<float>(d);
+            break;
+        }
+        case Type::BoolArray: {
+            if (!v.is_array() || static_cast<int>(v.size()) != f.count) return fail(LoadStatus::Invalid, where);
+            bool* dst = &at<bool>(p, f.offset);
+            for (int i = 0; i < f.count; ++i) {
+                if (!v[static_cast<size_t>(i)].is_boolean()) return fail(LoadStatus::Invalid, where);
+                dst[i] = v[static_cast<size_t>(i)].get<bool>();
+            }
+            break;
+        }
+        case Type::Color:
+            if (!v.is_string() || !parseColor(v.get<std::string>(), at<Rgb>(p, f.offset))) return fail(LoadStatus::Invalid, where);
+            break;
+        case Type::Text: {
+            if (!v.is_string()) return fail(LoadStatus::Invalid, where);
+            const std::string text = v.get<std::string>();
+            if (static_cast<int>(text.size()) >= f.count) return fail(LoadStatus::Invalid, where);
+            std::snprintf(&at<char>(p, f.offset), static_cast<size_t>(f.count), "%s", text.c_str());
+            break;
+        }
+    }
+    return {};
+}
 
 LoadResult readProfile(const json& j, Profile& out) {
     Profile p;
     for (auto it = j.begin(); it != j.end(); ++it) {
-        const std::string& section = it.key();
-        if (section == "version") continue;
-        if (section != "esp" && section != "radar") return fail(LoadStatus::Invalid, section);
-        if (!it->is_object()) return fail(LoadStatus::Invalid, section);
+        const std::string& key = it.key();
+        if (key == "version") continue;
+        bool isSection = false;
+        for (const char* s : kSections) isSection = isSection || key == s;
+        if (!isSection) {
+            const Field* field = nullptr;
+            for (const Field& f : kFields)
+                if (f.section[0] == 0 && key == f.key) field = &f;
+            if (!field) return fail(LoadStatus::Invalid, key);  // unbekannter Schlüssel
+            const LoadResult r = readValue(*field, *it, key, p);
+            if (r.status != LoadStatus::Ok) return r;
+            continue;
+        }
+        if (!it->is_object()) return fail(LoadStatus::Invalid, key);
         for (auto v = it->begin(); v != it->end(); ++v) {
             const Field* field = nullptr;
             for (const Field& f : kFields)
-                if (section == f.section && v.key() == f.key) field = &f;
-            const std::string where = section + "." + v.key();
-            if (!field) return fail(LoadStatus::Invalid, where);  // unbekannter Schlüssel
-            switch (field->type) {
-                case Type::Bool:
-                    if (!v->is_boolean()) return fail(LoadStatus::Invalid, where);
-                    at<bool>(p, field->offset) = v->get<bool>();
-                    break;
-                case Type::Int: {
-                    if (!v->is_number_integer()) return fail(LoadStatus::Invalid, where);
-                    const long long n = v->get<long long>();
-                    if (n < static_cast<long long>(field->min) || n > static_cast<long long>(field->max)) return fail(LoadStatus::Invalid, where);
-                    at<int>(p, field->offset) = static_cast<int>(n);
-                    break;
-                }
-                case Type::Float: {
-                    if (!v->is_number()) return fail(LoadStatus::Invalid, where);
-                    const double d = v->get<double>();
-                    if (!(d >= field->min && d <= field->max)) return fail(LoadStatus::Invalid, where);
-                    at<float>(p, field->offset) = static_cast<float>(d);
-                    break;
-                }
-                case Type::BoolArray: {
-                    if (!v->is_array() || static_cast<int>(v->size()) != field->count) return fail(LoadStatus::Invalid, where);
-                    bool* dst = &at<bool>(p, field->offset);
-                    for (int i = 0; i < field->count; ++i) {
-                        if (!(*v)[static_cast<size_t>(i)].is_boolean()) return fail(LoadStatus::Invalid, where);
-                        dst[i] = (*v)[static_cast<size_t>(i)].get<bool>();
-                    }
-                    break;
-                }
-            }
+                if (key == f.section && v.key() == f.key) field = &f;
+            const std::string where = key + "." + v.key();
+            if (!field) return fail(LoadStatus::Invalid, where);
+            const LoadResult r = readValue(*field, *v, where, p);
+            if (r.status != LoadStatus::Ok) return r;
         }
     }
     out = p;
@@ -181,9 +322,9 @@ LoadResult readProfile(const json& j, Profile& out) {
 }
 
 json writeProfile(const Profile& p) {
-    json j = {{"version", kSchemaVersion}, {"esp", json::object()}, {"radar", json::object()}};
+    json j = {{"version", kSchemaVersion}};
     for (const Field& f : kFields) {
-        json& target = j[f.section][f.key];
+        json& target = f.section[0] ? j[f.section][f.key] : j[f.key];
         switch (f.type) {
             case Type::Bool: target = at<bool>(p, f.offset); break;
             case Type::Int: target = at<int>(p, f.offset); break;
@@ -194,6 +335,8 @@ json writeProfile(const Profile& p) {
                 for (int i = 0; i < f.count; ++i) target.push_back(src[i]);
                 break;
             }
+            case Type::Color: target = formatColor(at<Rgb>(p, f.offset)); break;
+            case Type::Text: target = std::string(&at<char>(p, f.offset)); break;
         }
     }
     return j;
@@ -260,6 +403,7 @@ LoadResult parseProfile(const std::string& text, Profile& out) {
     if (version < 1) return fail(LoadStatus::Invalid, "version", version);
     if (version == 1 && !migrate1to2(j)) return fail(LoadStatus::Invalid, "v1", version);
     if (version <= 2 && !migrate2to3(j)) return fail(LoadStatus::Invalid, "v2", version);
+    if (version <= 3 && !migrate3to4(j)) return fail(LoadStatus::Invalid, "v3", version);
     LoadResult r = readProfile(j, out);
     r.fromVersion = version;
     if (r.status == LoadStatus::Ok && version < kSchemaVersion) r.status = LoadStatus::Migrated;
@@ -314,35 +458,47 @@ LoadResult loadPrefs(const std::string& path, Prefs& out) {
         if (!j["activeSlot"].is_string()) return fail(LoadStatus::Invalid, "activeSlot");
         p.activeSlot = j["activeSlot"].get<std::string>();
     }
+    if (j.contains("hotkeys")) {
+        const json& keys = j["hotkeys"];
+        if (!keys.is_array() || keys.size() != static_cast<size_t>(kHotkeys)) return fail(LoadStatus::Invalid, "hotkeys");
+        for (int i = 0; i < kHotkeys; ++i) {
+            if (!keys[static_cast<size_t>(i)].is_string() || keys[static_cast<size_t>(i)].get<std::string>().size() > 24) return fail(LoadStatus::Invalid, "hotkeys");
+            p.hotkeys[i] = keys[static_cast<size_t>(i)].get<std::string>();
+        }
+    }
     out = p;
     return {};
 }
 
 bool savePrefs(const std::string& path, const Prefs& p) {
-    const json j = {{"version", kSchemaVersion},       {"language", p.language},   {"scale", p.scale},
+    json j = {{"version", kSchemaVersion},       {"language", p.language},   {"scale", p.scale},
                     {"reduceMotion", p.reduceMotion}, {"highContrast", p.highContrast}, {"grain", p.grain},
                     {"backend", p.backend},           {"fpsLimit", static_cast<int>(p.fpsLimit)},
                     {"windowX", p.windowX},           {"windowY", p.windowY},     {"windowW", p.windowW},
                     {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot}};
+    j["hotkeys"] = json::array();
+    for (const std::string& key : p.hotkeys) j["hotkeys"].push_back(key);
     return writeText(path, j.dump(2) + "\n");
 }
 
 std::string profileSchemaJson() {
-    json sections = json::object();
+    json properties = {{"version", {{"type", "integer"}, {"const", kSchemaVersion}}}};
+    for (const char* section : kSections) properties[section] = {{"type", "object"}, {"additionalProperties", false}, {"properties", json::object()}};
     for (const Field& f : kFields) {
-        json& props = sections[f.section];
         json def;
         switch (f.type) {
             case Type::Bool: def = {{"type", "boolean"}}; break;
             case Type::Int: def = {{"type", "integer"}, {"minimum", static_cast<long long>(f.min)}, {"maximum", static_cast<long long>(f.max)}}; break;
             case Type::Float: def = {{"type", "number"}, {"minimum", f.min}, {"maximum", f.max}}; break;
             case Type::BoolArray: def = {{"type", "array"}, {"items", {{"type", "boolean"}}}, {"minItems", f.count}, {"maxItems", f.count}}; break;
+            case Type::Color: def = {{"type", "string"}, {"pattern", "^#[0-9A-Fa-f]{6}$"}}; break;
+            case Type::Text: def = {{"type", "string"}, {"maxLength", f.count - 1}}; break;
         }
-        props[f.key] = def;
+        if (f.section[0])
+            properties[f.section]["properties"][f.key] = def;
+        else
+            properties[f.key] = def;
     }
-    json properties = {{"version", {{"type", "integer"}, {"const", kSchemaVersion}}}};
-    for (auto it = sections.begin(); it != sections.end(); ++it)
-        properties[it.key()] = {{"type", "object"}, {"additionalProperties", false}, {"properties", *it}};
     const json schema = {{"$schema", "https://json-schema.org/draft/2020-12/schema"},
                          {"title", "Analyse-Overlay Profil"},
                          {"type", "object"},
@@ -384,6 +540,12 @@ void SlotStore::refresh() {
         const LoadResult r = loadProfile(info.path, scratch);
         info.status = r.status;
         info.version = r.fromVersion;
+        if (r.usable()) {
+            info.distance = scratch.distance;
+            info.playerBoxes = scratch.players.box.enabled;
+            info.infectedBoxes = scratch.infected.box.enabled;
+            for (const bool on : scratch.loot.cats) info.lootCategories += on ? 1 : 0;
+        }
         slots_.push_back(std::move(info));
     }
     std::sort(slots_.begin(), slots_.end(), [](const SlotInfo& a, const SlotInfo& b) { return a.name < b.name; });

@@ -19,8 +19,9 @@ bool Slider::draw(const ImRect& r, float& value) {
     const ImGuiIO& io = ImGui::GetIO();
     const float inset = ui_.px(6);
     const float x0 = r.Min.x + inset, x1 = r.Max.x - inset, span = ImMax(1.0f, x1 - x0);
-    const float cy = r.Min.y + ui_.px(10);
-    const Hit h = hit(ImRect(r.Min.x, r.Min.y, r.Max.x, r.Min.y + ui_.px(20)));
+    const float cy = r.Min.y + ui_.px(compact_ ? 8 : 10);
+    const Hit h = hit(compact_ ? r : ImRect(r.Min.x, r.Min.y, r.Max.x, r.Min.y + ui_.px(20)));
+    held_ = h.held;
 
     float next = value;
     if (h.held) {
@@ -58,12 +59,12 @@ bool Slider::draw(const ImRect& r, float& value) {
     ui_.fill(ImRect(x0, cy - th * 0.5f, tx, cy + th * 0.5f), active);
 
     // Kerben und Beschriftung der Hauptkerben.
-    const float tickY = r.Min.y + ui_.px(22), labelY = r.Min.y + ui_.px(31);
+    const float tickY = r.Min.y + ui_.px(compact_ ? 16 : 22), labelY = r.Min.y + ui_.px(31);
     const float tickW = ImMax(1.0f, ui_.px(1));
     auto tick = [&](float v, bool isMajor) {
         const float x = ImFloor(x0 + (v - min_) / (max_ - min_) * span);
-        ui_.fill(ImRect(x, tickY, x + tickW, tickY + ui_.px(isMajor ? 7 : 4)), isMajor ? muted : t.hairlineActive);
-        if (!isMajor) return;
+        ui_.fill(ImRect(x, tickY, x + tickW, tickY + ui_.px(compact_ ? (isMajor ? 5 : 3) : (isMajor ? 7 : 4))), isMajor ? muted : t.hairlineActive);
+        if (!isMajor || compact_) return;
         char label[16];
         std::snprintf(label, sizeof(label), "%.0f", v);
         const float lw = ui_.measure(Font::MonoSmall, label).x;
@@ -80,14 +81,15 @@ bool Slider::draw(const ImRect& r, float& value) {
     tick(max_, true);
 
     // Griff: wächst beim Greifen und trägt dann zwei Rillen, damit der Zustand ohne Farbe lesbar ist.
-    const float w = ui_.px(10) + ImFloor(grab * ui_.px(2)), hgt = ui_.px(16) + ImFloor(grab * ui_.px(2));
+    const float w = ui_.px(compact_ ? 8 : 10) + ImFloor(grab * ui_.px(2)), hgt = ui_.px(compact_ ? 12 : 16) + ImFloor(grab * ui_.px(2));
     const ImRect thumb(tx - ImFloor(w * 0.5f), cy - ImFloor(hgt * 0.5f), tx - ImFloor(w * 0.5f) + w, cy - ImFloor(hgt * 0.5f) + hgt);
     ui_.fill(thumb, disabled_ ? t.textDisabled : Ui::mix(t.text, IM_COL32_WHITE, hov * 0.5f), ui_.px(t.radiusControl));
     if (grab > 0.01f) {
         ui_.stroke(ImRect(thumb.Min.x - ui_.px(2), thumb.Min.y - ui_.px(2), thumb.Max.x + ui_.px(2), thumb.Max.y + ui_.px(2)), Ui::withAlpha(active, grab), ui_.px(t.radiusControl) + ui_.px(2));
         const ImU32 groove = Ui::withAlpha(t.base, grab);
-        ui_.fill(ImRect(tx - ui_.px(2), thumb.Min.y + ui_.px(5), tx - ui_.px(1), thumb.Max.y - ui_.px(5)), groove);
-        ui_.fill(ImRect(tx + ui_.px(1), thumb.Min.y + ui_.px(5), tx + ui_.px(2), thumb.Max.y - ui_.px(5)), groove);
+        const float gi = ui_.px(compact_ ? 3 : 5);
+        ui_.fill(ImRect(tx - ui_.px(2), thumb.Min.y + gi, tx - ui_.px(1), thumb.Max.y - gi), groove);
+        ui_.fill(ImRect(tx + ui_.px(1), thumb.Min.y + gi, tx + ui_.px(2), thumb.Max.y - gi), groove);
     }
     if (h.ring) ui_.ring(thumb, ui_.px(t.radiusControl));
     return changed;

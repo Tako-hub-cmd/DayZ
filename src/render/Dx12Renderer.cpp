@@ -16,7 +16,7 @@ namespace {
 
 constexpr int kFrames = 3;
 constexpr int kSrvCount = 64;
-constexpr int kPassCount = 4;
+constexpr int kSlotsPerFrame = 3 + kMaxViewportItems;  // Raster, Skelett, Vignette und je Objekt einer
 constexpr UINT kConstantSlot = 256;  // sizeof(FrameConstants) auf 256 Byte ausgerichtet
 static_assert(sizeof(FrameConstants) <= kConstantSlot, "Konstantenblock zu groß");
 
@@ -391,11 +391,12 @@ private:
 
         const SceneGeometry scene = buildScene(model);
         ok = ok && createVertexBuffer(scene.mesh, meshBuffer_, meshView_);
+        for (int i = 0; i < static_cast<int>(Mesh::Count_); ++i) ranges_[i] = scene.ranges[i];
         ok = ok && createVertexBuffer(scene.grid, gridBuffer_, gridView_);
         ok = ok && createVertexBuffer(scene.skeleton, skeletonBuffer_, skeletonView_);
 
         const D3D12_HEAP_PROPERTIES hp = heap(D3D12_HEAP_TYPE_UPLOAD);
-        const D3D12_RESOURCE_DESC rd = bufferDesc(static_cast<UINT64>(kConstantSlot) * kPassCount * kFrames);
+        const D3D12_RESOURCE_DESC rd = bufferDesc(static_cast<UINT64>(kConstantSlot) * kSlotsPerFrame * kFrames);
         ok = ok && SUCCEEDED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
                                                               __uuidof(ID3D12Resource), constants_.putVoid()));
         const D3D12_RANGE none{0, 0};
@@ -440,9 +441,10 @@ private:
         targetH_ = height;
     }
 
-    void drawPass(UINT frameIndex, Pass pass) {
-        const UINT slot = frameIndex * kPassCount + static_cast<UINT>(pass);
-        fillConstants(*reinterpret_cast<FrameConstants*>(constantsMapped_ + static_cast<size_t>(slot) * kConstantSlot), frame_, pass);
+    void drawPass(UINT frameIndex, Pass pass, int item = -1) {
+        const UINT local = pass == Pass::Mesh ? 3u + static_cast<UINT>(item) : (pass == Pass::Grid ? 0u : (pass == Pass::Skeleton ? 1u : 2u));
+        const UINT slot = frameIndex * kSlotsPerFrame + local;
+        fillConstants(*reinterpret_cast<FrameConstants*>(constantsMapped_ + static_cast<size_t>(slot) * kConstantSlot), frame_, pass, item);
         list_->SetGraphicsRootConstantBufferView(0, constants_->GetGPUVirtualAddress() + static_cast<UINT64>(slot) * kConstantSlot);
         switch (pass) {
             case Pass::Mesh:
@@ -450,7 +452,7 @@ private:
                 list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list_->IASetVertexBuffers(0, 1, &meshView_);
                 if (meshView_.StrideInBytes == 0) break;
-                list_->DrawInstanced(meshView_.SizeInBytes / meshView_.StrideInBytes, 1, 0, 0);
+                list_->DrawInstanced(ranges_[static_cast<int>(frame_.items[item].mesh)].count, 1, ranges_[static_cast<int>(frame_.items[item].mesh)].first, 0);
                 break;
             case Pass::Grid:
             case Pass::Skeleton: {
@@ -483,8 +485,8 @@ private:
         list_->RSSetScissorRects(1, &scissor);
         list_->SetGraphicsRootSignature(rootSignature_.get());
 
-        drawPass(frameIndex, Pass::Grid);
-        drawPass(frameIndex, Pass::Mesh);
+        if (frame_.floorGrid) drawPass(frameIndex, Pass::Grid);
+        for (int i = 0; i < frame_.itemCount; ++i) drawPass(frameIndex, Pass::Mesh, i);
         if (frame_.skeleton) drawPass(frameIndex, Pass::Skeleton);  // Overlay-Pass ohne Tiefentest
         if (frame_.vignette > 0.0f) drawPass(frameIndex, Pass::Vignette);
 
@@ -524,6 +526,7 @@ private:
     ComPtr<ID3D12PipelineState> meshPipeline_, gridPipeline_, skeletonPipeline_, vignettePipeline_;
     ComPtr<ID3D12Resource> meshBuffer_, gridBuffer_, skeletonBuffer_, constants_;
     D3D12_VERTEX_BUFFER_VIEW meshView_{}, gridView_{}, skeletonView_{};
+    MeshRange ranges_[static_cast<int>(Mesh::Count_)];
     unsigned char* constantsMapped_ = nullptr;
     ComPtr<ID3D12Resource> msaa_, depth_, resolve_;
     D3D12_CPU_DESCRIPTOR_HANDLE resolveCpu_{};

@@ -29,12 +29,21 @@ struct HistoryEntry {
     const char* detail;
 };
 
+// Vorschauziel für den Viewport. blood: Blutwert 0..5000.
 struct PreviewEntity {
     const char* name;
-    const char* weapon;
-    int weaponTier;  // 1..5
+    const char* weapon;   // leer = unbewaffnet
     float distanceM;
-    float health;  // 0..1
+    float blood;
+    bool alive;
+    bool teammate;
+};
+
+struct PreviewInfected {
+    int type;  // 0 Normal, 1 Runner, 2 Brute, 3 Screamer
+    float distanceM;
+    float blood;
+    bool aggressive;
 };
 
 enum class BlipKind { Player, Infected, Animal, Vehicle, Loot };
@@ -55,27 +64,25 @@ struct MapInfo {
 
 struct LootCategory {
     core::S name;
-    int count;
 };
+
+enum class Condition { Unknown, Ruined, Damaged, Worn, Pristine };
 
 struct LootItem {
     const char* name;
     int category;
-    int tier;
+    int tier;  // 1..5
     float distanceM;
-};
-
-struct Alert {
-    const char* time;
-    const char* text;
+    Condition condition;
+    float value;
+    bool inContainer;
+    bool onCorpse;
 };
 
 struct Status {
     bool connected;
     const char* source;
 };
-
-enum class LoginResult { Ok, MissingInput, Rejected };
 
 class IDataProvider {
 public:
@@ -85,15 +92,13 @@ public:
     virtual Profile profile() const = 0;
     virtual std::span<const Stat> stats() const = 0;
     virtual std::span<const HistoryEntry> history() const = 0;
-    virtual PreviewEntity previewEntity() const = 0;
+    virtual PreviewEntity previewPlayer() const = 0;
+    virtual PreviewInfected previewInfected() const = 0;
     virtual std::span<const Blip> blips() const = 0;
     virtual float headingDeg() const = 0;
     virtual std::span<const MapInfo> maps() const = 0;
     virtual std::span<const LootCategory> lootCategories() const = 0;
     virtual std::span<const LootItem> lootItems() const = 0;
-    virtual std::span<const Alert> alerts() const = 0;
-    virtual LoginResult login(std::string_view user, std::string_view password) = 0;
-    virtual LoginResult loginWithPlatform() = 0;
 };
 
 }  // namespace data

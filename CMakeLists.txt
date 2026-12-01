@@ -38,20 +38,17 @@ add_executable(AnalyseOverlay WIN32
     src/ui/Ui.cpp
     src/ui/TextEdit.cpp
     src/ui/Layout.cpp
+    src/ui/Options.cpp
     src/ui/controls/Toggle.cpp
     src/ui/controls/Button.cpp
     src/ui/controls/Slider.cpp
     src/ui/controls/TextField.cpp
     src/ui/controls/Dropdown.cpp
+    src/ui/controls/ColorField.cpp
     src/ui/controls/Containers.cpp
     src/ui/screens/Shell.cpp
-    src/ui/screens/EspScreen.cpp
-    src/ui/screens/RadarScreen.cpp
-    src/ui/screens/BuilderScreen.cpp
-    src/ui/screens/ProfileScreen.cpp
-    src/ui/screens/LoginScreen.cpp
-    src/ui/screens/SystemScreen.cpp
-    src/ui/screens/GalleryScreen.cpp
+    src/ui/screens/PreviewPanel.cpp
+    src/ui/screens/ConfigTab.cpp
     res/app.manifest
 )
 

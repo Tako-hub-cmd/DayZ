@@ -23,11 +23,8 @@ public:
     std::string saveJsonDialog(const std::string& suggestedName) override;
     const char* adapterName() const override;
     bool softwareRenderer() const override;
-    int activeBackend() const override;
     float frameMs() const override { return frameMs_; }
-    float monitorScale() const override { return window_.dpiScale(); }
     void prefsChanged() override { prefsDirty_ = true; }
-    void reloadTheme() override { themeDirty_ = true; }
 
 private:
     bool init();

@@ -182,6 +182,7 @@ private:
 
         const SceneGeometry scene = buildScene(model);
         ok = ok && createVertexBuffer(scene.mesh, meshBuffer_, meshCount_);
+        for (int i = 0; i < static_cast<int>(Mesh::Count_); ++i) ranges_[i] = scene.ranges[i];
         ok = ok && createVertexBuffer(scene.grid, gridBuffer_, gridCount_);
         ok = ok && createVertexBuffer(scene.skeleton, skeletonBuffer_, skeletonCount_);
 
@@ -258,10 +259,10 @@ private:
         targetH_ = height;
     }
 
-    void drawPass(Pass pass) {
+    void drawPass(Pass pass, int item = -1) {
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (FAILED(context_->Map(constants_.get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return;
-        fillConstants(*static_cast<FrameConstants*>(mapped.pData), frame_, pass);
+        fillConstants(*static_cast<FrameConstants*>(mapped.pData), frame_, pass, item);
         context_->Unmap(constants_.get(), 0);
 
         const UINT offset = 0;
@@ -276,7 +277,8 @@ private:
             context_->RSSetState(raster_.get());
             context_->OMSetDepthStencilState(depthOn_.get(), 0);
             context_->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
-            context_->Draw(meshCount_, 0);
+            const MeshRange range = ranges_[static_cast<int>(frame_.items[item].mesh)];
+            context_->Draw(range.count, range.first);
         } else if (pass == Pass::Vignette) {
             context_->IASetInputLayout(nullptr);
             context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -317,8 +319,8 @@ private:
         context_->VSSetConstantBuffers(0, 1, &cb);
         context_->PSSetConstantBuffers(0, 1, &cb);
 
-        drawPass(Pass::Grid);
-        drawPass(Pass::Mesh);
+        if (frame_.floorGrid) drawPass(Pass::Grid);
+        for (int i = 0; i < frame_.itemCount; ++i) drawPass(Pass::Mesh, i);
         if (frame_.skeleton) drawPass(Pass::Skeleton);  // Overlay-Pass ohne Tiefentest
         if (frame_.vignette > 0.0f) drawPass(Pass::Vignette);
 
@@ -338,6 +340,7 @@ private:
     ComPtr<ID3D11InputLayout> meshLayout_, lineLayout_;
     ComPtr<ID3D11Buffer> meshBuffer_, gridBuffer_, skeletonBuffer_, constants_;
     UINT meshCount_ = 0, gridCount_ = 0, skeletonCount_ = 0;
+    MeshRange ranges_[static_cast<int>(Mesh::Count_)];
     ComPtr<ID3D11DepthStencilState> depthOn_, depthOff_;
     ComPtr<ID3D11BlendState> blendAlpha_;
     ComPtr<ID3D11RasterizerState> raster_, rasterNoCull_;

@@ -17,14 +17,13 @@ public:
     virtual std::string saveJsonDialog(const std::string& suggestedName) = 0;
     virtual const char* adapterName() const = 0;
     virtual bool softwareRenderer() const = 0;
-    virtual int activeBackend() const = 0;
     virtual float frameMs() const = 0;
-    virtual float monitorScale() const = 0;
     virtual void prefsChanged() = 0;  // Sprache, Theme, Skalierung oder Backend neu anwenden
-    virtual void reloadTheme() = 0;
 };
 
-enum class Section : int { Profile = 0, Visuals, System, Alerts, Loot, Gallery, Count_ };
+// Die sechs Tabs, 1:1 zu den Icon-Tabs der Topbar.
+enum class Tab : int { Players = 0, Infected, Loot, World, Radar, Config, Count_ };
+inline constexpr int kTabCount = static_cast<int>(Tab::Count_);
 
 struct Notice {
     core::S text = core::S::Empty;
@@ -35,7 +34,7 @@ struct Notice {
 
 // Gemeinsamer Zustand aller Ansichten.
 struct AppState {
-    cfg::Profile profile;   // aktive Einstellungen
+    cfg::Profile profile;  // aktive Einstellungen
     cfg::Prefs prefs;
     cfg::SlotStore* slots = nullptr;
     data::IDataProvider* data = nullptr;
@@ -43,10 +42,11 @@ struct AppState {
     Services* services = nullptr;
     core::Vec3 modelMin, modelMax, modelHead;  // Hülle und Kopf des Vorschaumodells
 
-    int section = static_cast<int>(Section::Visuals);
-    int visualsTab = 0;  // 0 ESP, 1 Radar, 2 Builder
-    bool loginVisible = false;
+    int tab = static_cast<int>(Tab::Players);
+    core::S group[kTabCount] = {};  // zuletzt berührte Karte je Tab, für den Breadcrumb
     char search[64] = "";
+    int searchHighlight = 0;
+    int selectedSlot = 0;
     bool dirty = false;  // Einstellungen seit dem letzten Speichern geändert
     Notice notice;
 

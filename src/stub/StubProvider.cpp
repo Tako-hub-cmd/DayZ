@@ -62,22 +62,43 @@ const MapInfo kMaps[] = {
 };
 
 const LootCategory kCategories[] = {
-    {S::CatWeapons, 12}, {S::CatAmmo, 31},    {S::CatMedical, 7}, {S::CatFood, 24},
-    {S::CatTools, 9},    {S::CatClothing, 18}, {S::CatBackpack, 3}, {S::CatVehicle, 5},
+    {S::CatWeapons}, {S::CatAmmo},    {S::CatMedical}, {S::CatFood},
+    {S::CatTools},    {S::CatClothing}, {S::CatBackpack}, {S::CatVehicle},
 };
 
 const LootItem kLoot[] = {
-    {"M4-A1", 0, 4, 184},          {"KA-M", 0, 3, 212},           {"SK 59/66", 0, 2, 96},
-    {"Mosin 91/30", 0, 2, 301},    {"BK-18", 0, 1, 44},           {"VSD", 0, 5, 640},
-    {"5.56x45 mm (20)", 1, 3, 184}, {"7.62x39 mm (20)", 1, 2, 212}, {"7.62x54 mmR (20)", 1, 3, 301},
-    {".308 WIN (20)", 1, 3, 512},  {"9x19 mm (25)", 1, 1, 58},    {"12ga 00 Buck (10)", 1, 1, 77},
-    {"Bandage", 2, 1, 23},         {"Tetracycline", 2, 3, 140},   {"Saline Bag", 2, 2, 141},
-    {"Morphine", 2, 3, 388},       {"Canned Beans", 3, 1, 31},    {"Rice", 3, 1, 64},
-    {"Water Bottle", 3, 1, 12},    {"Tactical Bacon", 3, 1, 205}, {"Hatchet", 4, 1, 52},
-    {"Toolbox", 4, 2, 260},        {"Pliers", 4, 1, 133},         {"NV Goggles", 4, 5, 702},
-    {"Plate Carrier", 5, 4, 415},  {"Ghillie Suit", 5, 4, 880},   {"Hunter Jacket", 5, 2, 118},
-    {"Field Backpack", 6, 3, 305}, {"Assault Backpack", 6, 2, 171}, {"Spark Plug", 7, 2, 266},
-    {"Car Battery", 7, 2, 268},    {"Radiator", 7, 2, 270},
+    {"M4-A1", 0, 4, 184, Condition::Pristine, 820, false, false},
+    {"KA-M", 0, 3, 212, Condition::Worn, 540, false, false},
+    {"SK 59/66", 0, 2, 96, Condition::Damaged, 210, false, false},
+    {"Mosin 91/30", 0, 2, 301, Condition::Worn, 260, false, true},
+    {"BK-18", 0, 1, 44, Condition::Ruined, 40, false, false},
+    {"VSD", 0, 5, 640, Condition::Pristine, 990, true, false},
+    {"5.56x45 mm (20)", 1, 3, 184, Condition::Pristine, 60, true, false},
+    {"7.62x39 mm (20)", 1, 2, 212, Condition::Worn, 45, false, false},
+    {"7.62x54 mmR (20)", 1, 3, 301, Condition::Worn, 70, false, true},
+    {".308 WIN (20)", 1, 3, 512, Condition::Pristine, 80, true, false},
+    {"9x19 mm (25)", 1, 1, 58, Condition::Damaged, 15, false, false},
+    {"12ga 00 Buck (10)", 1, 1, 77, Condition::Unknown, 12, false, false},
+    {"Bandage", 2, 1, 23, Condition::Pristine, 10, false, false},
+    {"Tetracycline", 2, 3, 140, Condition::Pristine, 120, true, false},
+    {"Saline Bag", 2, 2, 141, Condition::Worn, 90, true, false},
+    {"Morphine", 2, 3, 388, Condition::Pristine, 150, false, true},
+    {"Canned Beans", 3, 1, 31, Condition::Worn, 8, false, false},
+    {"Rice", 3, 1, 64, Condition::Damaged, 6, false, false},
+    {"Water Bottle", 3, 1, 12, Condition::Worn, 9, false, false},
+    {"Tactical Bacon", 3, 1, 205, Condition::Pristine, 14, true, false},
+    {"Hatchet", 4, 1, 52, Condition::Damaged, 35, false, false},
+    {"Toolbox", 4, 2, 260, Condition::Worn, 110, true, false},
+    {"Pliers", 4, 1, 133, Condition::Ruined, 5, false, false},
+    {"NV Goggles", 4, 5, 702, Condition::Pristine, 950, false, false},
+    {"Plate Carrier", 5, 4, 415, Condition::Worn, 640, false, true},
+    {"Ghillie Suit", 5, 4, 880, Condition::Pristine, 700, false, false},
+    {"Hunter Jacket", 5, 2, 118, Condition::Damaged, 85, false, false},
+    {"Field Backpack", 6, 3, 305, Condition::Worn, 300, false, false},
+    {"Assault Backpack", 6, 2, 171, Condition::Unknown, 160, false, true},
+    {"Spark Plug", 7, 2, 266, Condition::Worn, 130, true, false},
+    {"Car Battery", 7, 2, 268, Condition::Damaged, 180, true, false},
+    {"Radiator", 7, 2, 270, Condition::Ruined, 20, true, false},
 };
 
 }  // namespace
@@ -88,21 +109,11 @@ Profile StubProvider::profile() const { return {"Operator 01", "KR", "4F2A-9C1E"
 
 std::span<const Stat> StubProvider::stats() const { return kStats; }
 std::span<const HistoryEntry> StubProvider::history() const { return kHistory; }
-PreviewEntity StubProvider::previewEntity() const { return {"Survivor", "M4-A1", 4, 184.0f, 0.72f}; }
+PreviewEntity StubProvider::previewPlayer() const { return {"Survivor", "M4-A1", 184.0f, 3600.0f, true, false}; }
+PreviewInfected StubProvider::previewInfected() const { return {1, 62.0f, 2400.0f, true}; }
 std::span<const Blip> StubProvider::blips() const { return kBlips; }
 float StubProvider::headingDeg() const { return 35.0f; }
 std::span<const MapInfo> StubProvider::maps() const { return kMaps; }
 std::span<const LootCategory> StubProvider::lootCategories() const { return kCategories; }
 std::span<const LootItem> StubProvider::lootItems() const { return kLoot; }
-std::span<const Alert> StubProvider::alerts() const { return {}; }
-
-// Keine echte Prüfung: leere Felder und zu kurze Passwörter zeigen den Fehlerzustand, alles andere den Erfolg.
-LoginResult StubProvider::login(std::string_view user, std::string_view password) {
-    if (user.empty() || password.empty()) return LoginResult::MissingInput;
-    if (password.size() < 4) return LoginResult::Rejected;
-    return LoginResult::Ok;
-}
-
-LoginResult StubProvider::loginWithPlatform() { return LoginResult::Ok; }
-
 }  // namespace stub

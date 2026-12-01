@@ -44,7 +44,8 @@ assets/
   models/     operator.glb, erzeugt von tools/make_model.py
   theme/      default.json, high_contrast.json
   samples/    alte, defekte und schemawidrige Konfigurationen zum Importieren
-docs/SPEC.md  Tokens, Maße, Verhalten und Grenzwerte je Ansicht
+docs/SPEC.md  Tokens, Maße, Verhalten und Grenzwerte je Tab
+docs/snapshots/  Bilder aus dem Prüfstand
 src/
   core/       Math.h, Strings.h/.cpp, Strings.def (alle Texte, Deutsch und Englisch)
   theme/      Tokens.h, Theme.cpp (eingebaute Werte, JSON-Lader, Kontrast)
@@ -56,7 +57,8 @@ src/
   render/     IRenderer.h, Scene, Composition, Dx11Renderer, Dx12Renderer
   ui/         Ui (Kern), TextEdit, Layout, AppState
     controls/ Controls.h und je Gruppe eine .cpp
-    screens/  Shell, ESP, Radar, Builder, Profil, Anmeldung, System, Liste, Bausteine
+    Options   Tabellen der Optionen je Tab (eine Quelle für Karten, Suche und Prüfung)
+    screens/  Shell (Topbar, Raster), PreviewPanel (Rechts-Panel), ConfigTab
   app/        App (verdrahtet die Schichten)
 tests/snapshot/  Headless-Prüfung der UI-Schicht mit Software-Rasterizer
 tools/make_model.py
@@ -65,6 +67,16 @@ tools/make_model.py
 Schichtregeln: `ui/` bindet weder `windows.h` noch Direct3D ein und spricht mit dem Renderer nur über
 `render/IRenderer.h`, mit den Daten nur über `data/IDataProvider.h`.
 
+## Aufbau
+
+Sechs Tabs, jeder mit genau einer Aufgabe: Spieler, Infizierte, Loot, Welt, Radar, Konfiguration. Die Topbar
+trägt Breadcrumb, die sechs Icon-Tabs, die globale Distanz (50 bis 1200 m) und die Suche über alle Tabs. Das
+Rechts-Panel bleibt in jedem Tab stehen und zeigt, was zum Tab gehört: Modell, Loot-Objekt, Szene,
+Radar-Vorschau oder Slot-Details.
+
+Alle Werte kommen aus `stub::StubProvider`. Eine Datenquelle, die ein Spiel oder einen anderen Prozess liest,
+ist nicht enthalten und nicht vorgesehen.
+
 ## Bedienung
 
 | Taste | Wirkung |
@@ -72,17 +84,21 @@ Schichtregeln: `ui/` bindet weder `windows.h` noch Direct3D ein und spricht mit 
 | Tab / Umschalt+Tab | Fokus weiter und zurück, innerhalb der obersten Ebene |
 | Leertaste / Enter | auslösen; im Zahlenfeld Direkteingabe öffnen |
 | Pfeiltasten | Wert ändern, Tab wechseln, in Listen bewegen, Viewport drehen |
-| Esc | innerste Ebene schließen: Direkteingabe, Dropdown, Modal; ohne Ebene Fokus lösen |
-| Strg+K | Suchfeld |
-| F5 (Ansicht System) | Theme-JSON neu laden |
+| Esc | innerste Ebene schließen: Direkteingabe, Dropdown, Farbfeld, Modal; ohne Ebene Fokus lösen |
+| Strg+K oder F3 | Suchfeld |
+| F6 / F4 | nächster / vorheriger Tab |
+| F8 | Bewegung reduzieren umschalten |
 
-Theme tauschen ohne Neubau: `assets/theme/default.json` neben der EXE ändern, dann F5 in der Ansicht System.
+F3, F4, F6 und F8 sind Vorgaben und im Tab Konfiguration frei belegbar.
+
+Theme tauschen ohne Neubau: `assets/theme/default.json` neben der EXE ändern; es wird beim Start und beim
+Umschalten von Hochkontrast neu gelesen.
 
 ## Prüfstand
 
 `tests/snapshot` baut die UI-Schicht ohne Windows und zeichnet sie mit einem Software-Rasterizer. Der Lauf
 prüft Tab-Reihenfolge, Esc-Ebenen, Schema und Migration, Kontraste, Allokationen und CPU-Zeit und schreibt
-Bilder aller Ansichten. Beispiele liegen in `docs/snapshots/`.
+Bilder aller Tabs. Beispiele liegen in `docs/snapshots/`.
 
 ```sh
 cmake -S tests/snapshot -B build-snapshot -DIMGUI_DIR=<imgui> -DJSON_INCLUDE_DIR=<dir> -DCGLTF_INCLUDE_DIR=<dir>

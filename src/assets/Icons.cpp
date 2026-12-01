@@ -52,17 +52,61 @@ const float kRefresh[] = {M, 19.5f, 12, C, 19.5f, 16.1f, 16.1f, 19.5f, 12, 19.5f
                           C, 4.5f, 7.9f, 7.9f, 4.5f, 12, 4.5f, C, 14.6f, 4.5f, 16.9f, 5.8f, 18.2f, 7.8f,
                           M, 18.5f, 4, L, 18.5f, 8, L, 14.5f, 8, E};
 
+const float kCube[] = {M, 12, 3, L, 20, 7.5f, L, 20, 16.5f, L, 12, 21, L, 4, 16.5f, L, 4, 7.5f, Z, M, 4, 7.5f, L, 12, 12, L, 20, 7.5f, M, 12, 12, L, 12, 21, E};
+const float kGlobe[] = {O, 12, 12, 8.5f, M, 3.5f, 12, L, 20.5f, 12, M, 12, 3.5f, C, 8, 7, 8, 17, 12, 20.5f, M, 12, 3.5f, C, 16, 7, 16, 17, 12, 20.5f, E};
+const float kRadar[] = {O, 12, 12, 8.5f, O, 12, 12, 4, M, 12, 12, L, 18, 6, M, 12, 11.5f, L, 12, 12.5f, E};
+const float kSliders[] = {M, 4, 7, L, 11, 7, M, 15, 7, L, 20, 7, M, 4, 12, L, 7, 12, M, 11, 12, L, 20, 12, M, 4, 17, L, 13, 17, M, 17, 17, L, 20, 17,
+                          O, 13, 7, 2, O, 9, 12, 2, O, 15, 17, 2, E};
+const float kBiohazard[] = {O, 12, 8.3f, 3.6f, O, 8.2f, 15, 3.6f, O, 15.8f, 15, 3.6f, O, 12, 12.8f, 1.2f, E};
+
 const float* const kIcons[] = {
     kPerson, kEye, kFlask, kWarning, kList, kLayers, kSearch, kChevronDown, kChevronUp, kCheck, kClose, kPlus, kMinus,
     kSave, kFolder, kPencil, kCopy, kTrash, kImport, kExport, kLogo, kPlatform, kLogout, kInfo, kInbox, kRefresh,
+    kCube, kGlobe, kRadar, kSliders, kBiohazard,
 };
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == static_cast<size_t>(Icon::Count_), "Icon-Tabelle unvollständig");
 
+
+// Mitte der gezeichneten Form im 24er-Raster. Damit sitzt jedes Icon optisch mittig, auch wenn sein Pfad
+// das Raster nicht symmetrisch ausfüllt.
+ImVec2 glyphCentre(const float* d, float* extent = nullptr) {
+    float x0 = 24, y0 = 24, x1 = 0, y1 = 0;
+    auto grow = [&](float x, float y) {
+        x0 = x < x0 ? x : x0;
+        y0 = y < y0 ? y : y0;
+        x1 = x > x1 ? x : x1;
+        y1 = y > y1 ? y : y1;
+    };
+    for (;;) {
+        const float op = *d++;
+        if (op == M || op == L) {
+            grow(d[0], d[1]);
+            d += 2;
+        } else if (op == C) {
+            grow(d[4], d[5]);
+            d += 6;
+        } else if (op == O) {
+            grow(d[0] - d[2], d[1] - d[2]);
+            grow(d[0] + d[2], d[1] + d[2]);
+            d += 3;
+        } else if (op == E) {
+            break;
+        }
+    }
+    if (extent) *extent = (x1 - x0) > (y1 - y0) ? (x1 - x0) : (y1 - y0);
+    return ImVec2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
+}
+
 }  // namespace
 
-void drawIcon(ImDrawList* dl, Icon icon, ImVec2 o, float size, ImU32 color, float stroke) {
+void drawIcon(ImDrawList* dl, Icon icon, ImVec2 o, float size, ImU32 color, float stroke, float fit) {
     const float* d = kIcons[static_cast<int>(icon)];
-    const float k = size / 24.0f;
+    float extent = 24.0f;
+    const ImVec2 centre = glyphCentre(d, &extent);
+    // fit > 0: die gezeichnete Form füllt diesen Anteil der Kantenlänge, damit Icons einer Reihe gleich groß wirken.
+    const float k = fit > 0.0f && extent > 0.0f ? size * fit / extent : size / 24.0f;
+    o.x += size * 0.5f - centre.x * k;
+    o.y += size * 0.5f - centre.y * k;
     auto pt = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
     bool open = false;
     for (;;) {

@@ -12,15 +12,20 @@ struct LineVertex {
     float alpha;
 };
 
+struct MeshRange {
+    unsigned first = 0, count = 0;
+};
+
 struct SceneGeometry {
-    std::vector<assets::ModelVertex> mesh;
+    std::vector<assets::ModelVertex> mesh;  // alle Netze hintereinander
+    MeshRange ranges[static_cast<int>(Mesh::Count_)];
     std::vector<LineVertex> grid;      // Bodenraster auf y = 0
     std::vector<LineVertex> skeleton;  // Knochen und Gelenkmarken
 };
 
 SceneGeometry buildScene(const assets::ModelData& model);
 
-// Entspricht dem cbuffer "Frame" in den Shadern (224 Byte).
+// Entspricht dem cbuffer "Frame" in den Shadern (240 Byte).
 struct FrameConstants {
     float viewProj[16];
     float model[16];
@@ -29,11 +34,13 @@ struct FrameConstants {
     float rim[4];
     float light[4];
     float color[4];
-    float params[4];  // x: Rim-Exponent, y: Vignettenstärke
+    float fog[4];
+    float params[4];  // x: Rim-Exponent, y: Vignettenstärke, z: Nebeldichte, w: Lichtstärke
 };
 
 enum class Pass { Grid, Mesh, Skeleton, Vignette };
-void fillConstants(FrameConstants& out, const ViewportFrame& frame, Pass pass);
+// item: Index in frame.items, nur für Pass::Mesh.
+void fillConstants(FrameConstants& out, const ViewportFrame& frame, Pass pass, int item);
 
 extern const char kSceneShader[];
 inline constexpr int kViewportSamples = 4;

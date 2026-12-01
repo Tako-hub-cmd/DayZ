@@ -18,8 +18,10 @@
 
 #include "assets/Fonts.h"
 #include "assets/Model.h"
+#include "render/Scene.h"
 #include "stub/StubProvider.h"
 #include "ui/AppState.h"
+#include "ui/Options.h"
 #include "ui/Ui.h"
 #include "ui/screens/Screens.h"
 
@@ -44,10 +46,10 @@ struct Image {
     }
 };
 
-// Software-Fassung des 3D-Viewports: gleiche Kamera- und Modellmathematik, flach schattiert mit Tiefenpuffer.
+// Software-Fassung des 3D-Viewports: dieselben Netze, dieselbe Objektliste, flach schattiert mit Tiefenpuffer.
 class SoftViewport final : public render::IViewport3D {
 public:
-    explicit SoftViewport(const assets::ModelData& model) : model_(model) {}
+    explicit SoftViewport(const assets::ModelData& model) : model_(model), scene_(render::buildScene(model)) {}
     void submit(const render::ViewportFrame& f) override {
         frame_ = f;
         valid_ = true;
@@ -65,46 +67,54 @@ public:
         }
         const core::Mat4 viewProj = core::mul(f.view, f.proj);
         const core::Vec3 light = core::normalize({0.45f, -0.80f, 0.40f});
-        for (size_t t = 0; t + 2 < model_.vertices.size(); t += 3) {
-            float sx[3], sy[3], sz[3];
-            core::Vec3 world[3];
-            bool ok = true;
-            for (int k = 0; k < 3; ++k) {
-                world[k] = core::transformPoint(model_.vertices[t + k].position, f.model);
-                const core::Vec4 c = core::transform({world[k].x, world[k].y, world[k].z, 1.0f}, viewProj);
-                if (c.w <= 1e-4f) ok = false;
-                sx[k] = (c.x / c.w * 0.5f + 0.5f) * f.width;
-                sy[k] = (1.0f - (c.y / c.w * 0.5f + 0.5f)) * f.height;
-                sz[k] = c.z / c.w;
-            }
-            if (!ok) continue;
-            const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
-            if (area <= 0) continue;  // Rückseite (im Uhrzeigersinn = vorn, y zeigt nach unten)
-            const core::Vec3 n = core::normalize(core::transformDir(model_.vertices[t].normal, f.model));
-            const core::Vec3 v = core::normalize(f.eye - world[0]);
-            const float shade = 0.42f + 0.58f * core::clampf(-core::dot(n, light), 0, 1);
-            const float rim = std::pow(1.0f - core::clampf(core::dot(n, v), 0, 1), 2.6f) * f.rim[3];
-            unsigned char col[3];
-            for (int k = 0; k < 3; ++k) col[k] = static_cast<unsigned char>(core::clampf(f.base[k] * shade + f.rim[k] * rim, 0, 1) * 255.0f);
-            const int x0 = std::max(0, static_cast<int>(std::floor(std::min({sx[0], sx[1], sx[2]}))));
-            const int x1 = std::min(f.width - 1, static_cast<int>(std::ceil(std::max({sx[0], sx[1], sx[2]}))));
-            const int y0 = std::max(0, static_cast<int>(std::floor(std::min({sy[0], sy[1], sy[2]}))));
-            const int y1 = std::min(f.height - 1, static_cast<int>(std::ceil(std::max({sy[0], sy[1], sy[2]}))));
-            for (int y = y0; y <= y1; ++y) {
-                for (int x = x0; x <= x1; ++x) {
-                    const float px = x + 0.5f, py = y + 0.5f;
-                    const float w0 = ((sx[1] - px) * (sy[2] - py) - (sx[2] - px) * (sy[1] - py)) / area;
-                    const float w1 = ((sx[2] - px) * (sy[0] - py) - (sx[0] - px) * (sy[2] - py)) / area;
-                    const float w2 = 1.0f - w0 - w1;
-                    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-                    const float z = w0 * sz[0] + w1 * sz[1] + w2 * sz[2];
-                    float& d = depth[static_cast<size_t>(y) * f.width + x];
-                    if (z >= d) continue;
-                    d = z;
-                    unsigned char* p = &image.px[(static_cast<size_t>(y) * f.width + x) * 4];
-                    p[0] = col[0];
-                    p[1] = col[1];
-                    p[2] = col[2];
+        for (int item = 0; item < f.itemCount; ++item) {
+            const render::ViewportItem& it = f.items[item];
+            const render::MeshRange range = scene_.ranges[static_cast<int>(it.mesh)];
+            for (unsigned t = range.first; t + 2 < range.first + range.count; t += 3) {
+                float sx[3], sy[3], sz[3];
+                core::Vec3 world[3];
+                bool ok = true;
+                for (int k = 0; k < 3; ++k) {
+                    world[k] = core::transformPoint(scene_.mesh[t + k].position, it.model);
+                    const core::Vec4 c = core::transform({world[k].x, world[k].y, world[k].z, 1.0f}, viewProj);
+                    if (c.w <= 1e-4f) ok = false;
+                    sx[k] = (c.x / c.w * 0.5f + 0.5f) * f.width;
+                    sy[k] = (1.0f - (c.y / c.w * 0.5f + 0.5f)) * f.height;
+                    sz[k] = c.z / c.w;
+                }
+                if (!ok) continue;
+                const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+                if (area <= 0) continue;  // Rückseite (im Uhrzeigersinn = vorn, y zeigt nach unten)
+                const core::Vec3 n = core::normalize(core::transformDir(scene_.mesh[t].normal, it.model));
+                const core::Vec3 v = core::normalize(f.eye - world[0]);
+                const float shade = (0.42f + 0.58f * core::clampf(-core::dot(n, light), 0, 1)) * f.light;
+                const float rim = std::pow(1.0f - core::clampf(core::dot(n, v), 0, 1), 2.6f) * f.rim[3] * f.light;
+                const float fog = core::clampf(1.0f - std::exp(-core::length(f.eye - world[0]) * f.fog), 0, 1);
+                unsigned char col[3];
+                for (int k = 0; k < 3; ++k) {
+                    const float lit = core::clampf(it.color[k] * shade + f.rim[k] * rim, 0, 1);
+                    col[k] = static_cast<unsigned char>((lit + (f.background[k] - lit) * fog) * 255.0f);
+                }
+                const int x0 = std::max(0, static_cast<int>(std::floor(std::min({sx[0], sx[1], sx[2]}))));
+                const int x1 = std::min(f.width - 1, static_cast<int>(std::ceil(std::max({sx[0], sx[1], sx[2]}))));
+                const int y0 = std::max(0, static_cast<int>(std::floor(std::min({sy[0], sy[1], sy[2]}))));
+                const int y1 = std::min(f.height - 1, static_cast<int>(std::ceil(std::max({sy[0], sy[1], sy[2]}))));
+                for (int y = y0; y <= y1; ++y) {
+                    for (int x = x0; x <= x1; ++x) {
+                        const float px = x + 0.5f, py = y + 0.5f;
+                        const float w0 = ((sx[1] - px) * (sy[2] - py) - (sx[2] - px) * (sy[1] - py)) / area;
+                        const float w1 = ((sx[2] - px) * (sy[0] - py) - (sx[0] - px) * (sy[2] - py)) / area;
+                        const float w2 = 1.0f - w0 - w1;
+                        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                        const float z = w0 * sz[0] + w1 * sz[1] + w2 * sz[2];
+                        float& d = depth[static_cast<size_t>(y) * f.width + x];
+                        if (z >= d) continue;
+                        d = z;
+                        unsigned char* p = &image.px[(static_cast<size_t>(y) * f.width + x) * 4];
+                        p[0] = col[0];
+                        p[1] = col[1];
+                        p[2] = col[2];
+                    }
                 }
             }
         }
@@ -112,8 +122,8 @@ public:
             for (const assets::Joint& j : model_.joints) {
                 if (j.parent < 0) continue;
                 float ax, ay, bx, by;
-                if (!core::project(core::transformPoint(model_.joints[static_cast<size_t>(j.parent)].position, f.model), viewProj, f.width, f.height, ax, ay)) continue;
-                if (!core::project(core::transformPoint(j.position, f.model), viewProj, f.width, f.height, bx, by)) continue;
+                if (!core::project(core::transformPoint(model_.joints[static_cast<size_t>(j.parent)].position, f.skeletonModel), viewProj, f.width, f.height, ax, ay)) continue;
+                if (!core::project(core::transformPoint(j.position, f.skeletonModel), viewProj, f.width, f.height, bx, by)) continue;
                 const int steps = static_cast<int>(std::max(std::fabs(bx - ax), std::fabs(by - ay))) + 1;
                 for (int s = 0; s <= steps; ++s) {
                     const int x = static_cast<int>(ax + (bx - ax) * s / steps), y = static_cast<int>(ay + (by - ay) * s / steps);
@@ -128,6 +138,7 @@ public:
 
 private:
     const assets::ModelData& model_;
+    render::SceneGeometry scene_;
     render::ViewportFrame frame_;
     bool valid_ = false;
 };
@@ -138,11 +149,8 @@ public:
     std::string saveJsonDialog(const std::string&) override { return {}; }
     const char* adapterName() const override { return "Software-Rasterizer (Test)"; }
     bool softwareRenderer() const override { return true; }
-    int activeBackend() const override { return 0; }
     float frameMs() const override { return lastMs; }
-    float monitorScale() const override { return 1.0f; }
     void prefsChanged() override { ++prefsChanges; }
-    void reloadTheme() override {}
     std::string importPath;
     float lastMs = 0;
     int prefsChanges = 0;
@@ -367,6 +375,7 @@ int main(int argc, char** argv) {
     h.check(theme::contrast(h.ui.t.textMuted, h.ui.t.card) >= 4.5f, "Kontrast muted/Karte >= 4.5:1");
     h.check(theme::contrast(h.ui.t.onAccent, h.ui.t.accent) >= 4.5f, "Kontrast Schrift auf Akzent >= 4.5:1");
     h.check(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh) >= 3.0f, "Fokusring auf hellster Karte >= 3:1");
+    h.check(h.ui.t.focusRing != h.ui.t.accent, "Fokusring nicht in der Akzentfarbe");
     std::printf("       Text/Karte %.2f, muted/Karte %.2f, muted/Karte hoch %.2f, Ring/Karte hoch %.2f\n", static_cast<double>(theme::contrast(h.ui.t.text, h.ui.t.card)),
                 static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.card)), static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.cardHigh)),
                 static_cast<double>(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh)));
@@ -380,23 +389,31 @@ int main(int argc, char** argv) {
     h.slots = std::make_unique<cfg::SlotStore>(work + "/slots");
     cfg::Profile p;
     cfg::LoadResult r = cfg::loadProfile(assetDir + "/samples/Legacy-v1.json", p);
-    h.check(r.status == cfg::LoadStatus::Migrated && r.fromVersion == 1 && p.esp.corner == 2 && p.esp.distance == 600.0f && p.esp.lootCat[2] && !p.esp.lootCat[3], "Migration v1 -> v3");
+    h.check(r.status == cfg::LoadStatus::Migrated && r.fromVersion == 1 && p.players.box.corner == 2 && p.distance == 600.0f && p.loot.cats[2] && !p.loot.cats[3] && !p.players.name, "Migration v1 -> v4");
     r = cfg::loadProfile(assetDir + "/samples/Legacy-v2.json", p);
-    h.check(r.status == cfg::LoadStatus::Migrated && p.esp.distance == 820.0f && p.esp.lootCat[0] && p.esp.lootCat[2] && p.esp.lootCat[5] && !p.esp.lootCat[1], "Migration v2 -> v3");
+    h.check(r.status == cfg::LoadStatus::Migrated && p.distance == 820.0f && p.loot.cats[0] && p.loot.cats[2] && p.loot.cats[5] && !p.loot.cats[1], "Migration v2 -> v4");
+    r = cfg::loadProfile(assetDir + "/samples/Legacy-v3.json", p);
+    h.check(r.status == cfg::LoadStatus::Migrated && r.fromVersion == 3 && p.distance == 480.0f && p.players.box.color == cfg::rgb(0xE0A458) && p.players.box.lineWidth == 2.0f && p.players.snaplines &&
+                !p.players.skeleton && p.loot.minTier == 3 && p.loot.cats[7] && !p.world.vehicles && p.radar.zoom == 450.0f && !p.radar.rotate,
+            "Migration v3 -> v4 (Farbe, Distanz global, Tier, Radar)");
     h.check(cfg::loadProfile(assetDir + "/samples/Defekt.json", p).status == cfg::LoadStatus::Corrupt, "Defekte Datei abgefangen");
-    r = cfg::loadProfile(assetDir + "/samples/Schema-Fehler.json", p);
-    h.check(r.status == cfg::LoadStatus::Invalid && r.detail == "esp.distance", "Schema-Verletzung erkannt (esp.distance)");
+    h.check(cfg::parseProfile("{\"version\":4,\"distance\":5000}", p).status == cfg::LoadStatus::Invalid, "Schema-Verletzung erkannt (distance)");
+    h.check(cfg::parseProfile("{\"version\":4,\"players\":{\"color\":\"blau\"}}", p).status == cfg::LoadStatus::Invalid, "Ungültige Farbe abgelehnt");
     h.check(cfg::parseProfile("{\"version\":99}", p).status == cfg::LoadStatus::TooNew, "Neuere Version abgelehnt");
-    h.check(cfg::parseProfile("{\"version\":3,\"esp\":{\"unbekannt\":1}}", p).status == cfg::LoadStatus::Invalid, "Unbekannter Schlüssel abgelehnt");
+    h.check(cfg::parseProfile("{\"version\":4,\"players\":{\"unbekannt\":1}}", p).status == cfg::LoadStatus::Invalid, "Unbekannter Schlüssel abgelehnt");
     cfg::Profile round;
-    round.esp.distance = 770;
+    round.distance = 770;
     round.radar.zoom = 120;
+    round.players.box.color = cfg::rgb(0x56B6C2);
+    std::snprintf(round.loot.filter, sizeof(round.loot.filter), "7.62 -mm");
     cfg::Profile back;
-    h.check(cfg::parseProfile(cfg::serializeProfile(round), back).status == cfg::LoadStatus::Ok && back.esp.distance == 770.0f && back.radar.zoom == 120.0f, "Schreiben und Lesen verlustfrei");
+    h.check(cfg::parseProfile(cfg::serializeProfile(round), back).status == cfg::LoadStatus::Ok && back.distance == 770.0f && back.radar.zoom == 120.0f && back.players.box.color == round.players.box.color &&
+                std::strcmp(back.loot.filter, "7.62 -mm") == 0,
+            "Schreiben und Lesen verlustfrei");
     h.slots->save("Standard", cfg::Profile{});
     h.slots->save("Nachts", round);
     std::string created;
-    h.slots->importFile(assetDir + "/samples/Legacy-v1.json", "Import", created);
+    h.slots->importFile(assetDir + "/samples/Legacy-v3.json", "Import", created);
     std::filesystem::copy_file(assetDir + "/samples/Defekt.json", work + "/slots/Defekt.json");
     h.slots->refresh();
     h.check(h.slots->slots().size() == 4, "Slot-Liste: 4 Einträge, einer defekt");
@@ -410,167 +427,172 @@ int main(int argc, char** argv) {
     h.state.modelHead = h.model.head;
     h.state.prefs.activeSlot = "Standard";
 
-    // ---- Hauptansicht
-    h.frames(30);
-    h.shot("01_esp");
-
-    // Tastaturpfad: Tab muss alle Stopps der Ansicht erreichen und wieder am Anfang ankommen.
-    std::vector<ImGuiID> visited;
-    for (int i = 0; i < 80; ++i) {
-        h.key(ImGuiKey_Tab);
-        const ImGuiID id = h.ui.focus.current();
-        if (!visited.empty() && id == visited.front()) break;
-        visited.push_back(id);
+    // Sechs Tabs, jede Option genau einmal, in genau einem Tab.
+    {
+        std::set<size_t> offsets;
+        std::set<std::pair<int, int>> labels;
+        bool unique = true;
+        int options = 0;
+        for (int t = 0; t < ui::kTabCount; ++t) {
+            const ui::TabDef& def = ui::tabDef(t);
+            for (int c = 0; c < def.cardCount; ++c) {
+                for (int o = 0; o < def.cards[c].count; ++o) {
+                    const ui::Option& opt = def.cards[c].options[o];
+                    ++options;
+                    if (opt.value != ui::kNone && !offsets.insert(opt.value).second) unique = false;
+                    if (opt.color != ui::kNone && !offsets.insert(opt.color).second) unique = false;
+                    if (!labels.insert({t, static_cast<int>(opt.label)}).second) unique = false;
+                }
+            }
+        }
+        std::printf("       %d Optionen in 5 Tabs, dazu der Tab Konfiguration\n", options);
+        h.check(ui::kTabCount == 6 && unique, "Sechs Tabs; kein Wert und kein Label doppelt oder im falschen Tab");
     }
-    const std::set<ImGuiID> unique(visited.begin(), visited.end());
-    std::printf("       %zu Tab-Stopps in der ESP-Ansicht\n", visited.size());
-    h.check(visited.size() >= 30 && unique.size() == visited.size() && unique.count(0) == 0, "Tab-Reihenfolge vollständig, ohne Dopplung, zyklisch");
+
+    // Jeder Tab: Bild, Tab-Reihenfolge, Allokationen, CPU-Zeit.
+    static const char* const names[6] = {"01_spieler", "02_infizierte", "03_loot", "04_welt", "05_radar", "06_konfiguration"};
+    double worst = 0;
+    long long allocs = 0;
+    bool tabOrderOk = true;
+    for (int t = 0; t < ui::kTabCount; ++t) {
+        h.state.tab = t;
+        h.frames(30);
+        h.shot(names[t]);
+        std::vector<ImGuiID> visited;
+        for (int i = 0; i < 90; ++i) {
+            h.key(ImGuiKey_Tab);
+            const ImGuiID id = h.ui.focus.current();
+            if (!visited.empty() && id == visited.front()) break;
+            visited.push_back(id);
+        }
+        const std::set<ImGuiID> unique(visited.begin(), visited.end());
+        std::printf("       Tab %d: %zu Tab-Stopps\n", t + 1, visited.size());
+        if (visited.size() < 8 || unique.size() != visited.size() || unique.count(0) != 0 || visited.size() >= 90) tabOrderOk = false;
+        h.key(ImGuiKey_Escape);
+        h.frames(20);
+        const long long before = g_allocations;
+        for (int i = 0; i < 120; ++i) worst = std::max(worst, h.frame());
+        allocs += g_allocations - before;
+    }
+    h.check(tabOrderOk, "Tab-Reihenfolge in allen sechs Tabs vollständig, ohne Dopplung, zyklisch");
+    std::printf("       UI-Aufbau: Maximum %.3f ms, Allokationen in 6 x 120 Frames: %lld\n", worst, allocs);
+    h.check(allocs == 0, "Keine Allokation im Frame-Pfad der UI (alle Tabs)");
+    h.check(worst < 16.0, "UI-Aufbau unter 16 ms (nur CPU-Anteil der UI)");
+
+    // ---- Spieler: Abhängigkeit, Dropdown, Farbfeld
+    h.state.tab = 0;
+    h.frames(10);
+    h.key(ImGuiKey_Tab);  // Icon-Tabs
+    h.key(ImGuiKey_Tab);  // Distanzregler
+    const float d0 = h.state.profile.distance;
+    h.key(ImGuiKey_RightArrow);
+    h.check(h.state.profile.distance == d0 + 10.0f, "Distanz in der Topbar: Pfeil rechts = +10 m");
+    h.key(ImGuiKey_Tab);  // Zahlenfeld
+    h.key(ImGuiKey_Tab);  // Suche
+    h.key(ImGuiKey_Tab);  // Avatar
+    h.key(ImGuiKey_Tab);  // Boxes
+    h.key(ImGuiKey_Space);
+    h.frames(20);
+    h.check(!h.state.profile.players.box.enabled, "Leertaste schaltet Boxes");
+    h.shot("07_spieler_unteroptionen_deaktiviert");
+    const ImGuiID atBoxes = h.ui.focus.current();
+    h.key(ImGuiKey_Tab);
+    const ImGuiID afterDisabled = h.ui.focus.current();
     h.key(ImGuiKey_Tab, false, true);
-    h.check(h.ui.focus.current() == visited.back(), "Umschalt+Tab geht rückwärts");
-    h.key(ImGuiKey_Escape);
-    h.check(h.ui.focus.current() == 0, "Esc ohne Ebene löst den Fokus");
-
-    // Zustände: Suchfeld mit Fokusring, Zeile im Hover.
-    h.key(ImGuiKey_K, true);
-    h.type("box");
-    h.mouseMove(200, 190);
+    h.check(h.ui.focus.current() == atBoxes && afterDisabled != atBoxes, "Deaktivierte Unteroptionen werden beim Tabben übersprungen");
+    h.key(ImGuiKey_Space);
     h.frames(20);
-    h.shot("02_esp_suche_fokus_hover");
-    h.key(ImGuiKey_A, true);
-    h.key(ImGuiKey_Backspace);
-    h.key(ImGuiKey_Escape);
-
-    // Schalter mitten in der Animation, Slider gegriffen.
-    const bool boxesBefore = h.state.profile.esp.boxes;
-    h.click(200, 218);  // Zeile "Filled": die ganze Zeile ist Trefferfläche
-    h.check(h.state.profile.esp.filled == false && h.state.profile.esp.boxes == boxesBefore, "Klick auf die Zeile schaltet den Schalter");
-    h.frames(3);
-    h.mouseMove(800, 242);
-    h.mouseDown();
-    h.frames(2);
-    h.shot("03_esp_toggle_animation_slider_gegriffen");
-    const float grabbed = h.state.profile.esp.distance;
-    h.mouseUp();
-    h.check(grabbed >= 50.0f && grabbed <= 1200.0f && std::fmod(grabbed, 10.0f) == 0.0f && grabbed != 350.0f, "Slider: Wert im Bereich 50-1200, Rastung 10");
-    std::printf("       Slider steht auf %.0f m\n", static_cast<double>(grabbed));
-    h.frames(20);
-    h.check(h.state.dirty, "Änderung markiert die Einstellungen als ungespeichert");
-
-    // Dropdown per Tastatur öffnen, Esc schließt nur das Dropdown.
-    h.key(ImGuiKey_Escape);
-    h.mouseMove(800, 900);
-    for (int i = 0; i < 7; ++i) h.key(ImGuiKey_Tab);
-    h.state.profile.esp.filled = true;
+    h.key(ImGuiKey_Tab);  // Filled
+    h.key(ImGuiKey_Tab);  // Ecken-Stil
     h.key(ImGuiKey_Enter);
     h.frames(20);
     h.check(h.ui.drop.id != 0, "Dropdown offen (Enter)");
-    h.shot("04_esp_dropdown_offen");
+    h.shot("08_spieler_dropdown_offen");
     h.key(ImGuiKey_DownArrow);
     h.key(ImGuiKey_Enter);
-    h.check(h.ui.drop.id == 0 && h.state.profile.esp.corner == 2, "Dropdown: Pfeil + Enter wählt, Liste schließt");
+    h.check(h.ui.drop.id == 0 && h.state.profile.players.box.corner == 2, "Dropdown: Pfeil + Enter wählt Bracket, Liste schließt");
     h.key(ImGuiKey_Enter);
     h.frames(5);
     const bool reopened = h.ui.drop.id != 0;
     h.key(ImGuiKey_Escape);
     h.check(reopened && h.ui.drop.id == 0 && h.ui.focus.current() != 0, "Esc schließt das Dropdown, Fokus bleibt auf dem Feld");
+    for (int i = 0; i < 5; ++i) h.key(ImGuiKey_Tab);  // Linienstärke (2), Fülltransparenz (2), Farbe
+    h.key(ImGuiKey_Enter);
+    h.frames(20);
+    h.check(h.ui.color.id != 0, "Farbfeld offen (Enter)");
+    h.shot("09_spieler_farbfeld_offen");
+    h.key(ImGuiKey_RightArrow);
+    h.key(ImGuiKey_RightArrow);
+    h.key(ImGuiKey_Enter);
+    h.check(h.ui.color.id == 0 && h.state.profile.players.box.color == IM_COL32(0xE0, 0xA4, 0x58, 255), "Farbfeld: Pfeile + Enter wählen die Farbe");
     h.key(ImGuiKey_Escape);
 
     // Distanz unter die Entfernung des Vorschauziels: Overlay verschwindet, Hinweis erscheint.
-    h.state.profile.esp.distance = 120;
-    h.state.profile.esp.corner = 1;
+    h.state.profile.distance = 120;
     h.frames(30);
-    h.shot("05_esp_ausser_distanz");
-    h.state.profile.esp.distance = 350;
+    h.shot("10_spieler_ausser_distanz");
+    h.state.profile.distance = 350;
 
-    // Allokationen und CPU-Zeit im eingeschwungenen Zustand.
+    // ---- Suche: Treffer springt in den Tab und markiert die Zeile.
+    h.key(ImGuiKey_K, true);
+    h.type("nebel");
+    h.frames(10);
+    h.shot("11_suche_treffer");
+    h.key(ImGuiKey_Enter);
+    h.frames(10);
+    h.check(h.state.tab == static_cast<int>(ui::Tab::World) && h.ui.markId == ui::rowId(3, core::S::Fog) && h.state.search[0] == 0, "Suche springt in den Tab Welt und markiert die Zeile Nebel");
+    h.shot("12_welt_zeile_markiert");
+
+    // ---- Loot: Zähler kommen live aus dem Filter.
+    h.state.tab = static_cast<int>(ui::Tab::Loot);
+    const ui::LootStats s1 = ui::lootStats(h.state);
+    h.state.profile.loot.minTier = 3;
+    const ui::LootStats s3 = ui::lootStats(h.state);
+    int manual = 0;
+    for (const data::LootItem& it : h.provider.lootItems())
+        if (it.category == 0 && it.tier >= 3 && it.distanceM <= h.state.profile.distance && !it.onCorpse) ++manual;
+    h.check(s3.perCategory[0] == manual && s3.perCategory[0] < s1.perCategory[0], "Chip-Zähler folgen dem Filter (Tier >= 3)");
+    std::snprintf(h.state.profile.loot.filter, sizeof(h.state.profile.loot.filter), "-mm");
+    h.check(ui::lootStats(h.state).perCategory[1] < s3.perCategory[1] || s3.perCategory[1] == 0, "Ausschluss im Loot-Suchfeld wirkt auf die Zähler");
     h.frames(30);
-    const long long before = g_allocations;
-    double worst = 0, sum = 0;
-    for (int i = 0; i < 120; ++i) {
-        const double ms = h.frame();
-        worst = std::max(worst, ms);
-        sum += ms;
+    h.shot("13_loot_gefiltert");
+    h.state.profile.loot.filter[0] = 0;
+    h.state.profile.loot.minTier = 1;
+
+    // ---- Konfiguration: Löschmodal, Esc bricht ab.
+    h.state.tab = static_cast<int>(ui::Tab::Config);
+    h.frames(20);
+    h.key(ImGuiKey_Escape);
+    for (int i = 0; i < 14; ++i) {
+        h.key(ImGuiKey_Tab);
+        if (h.ui.focus.current() == h.ui.id("cfg.list")) break;
     }
-    std::printf("       UI-Aufbau: Mittel %.3f ms, Maximum %.3f ms, Allokationen in 120 Frames: %lld\n", sum / 120.0, worst, g_allocations - before);
-    h.check(g_allocations - before == 0, "Keine Allokation im Frame-Pfad der UI (120 Frames)");
-    h.check(worst < 16.0, "UI-Aufbau unter 16 ms (nur CPU-Anteil der UI)");
-
-    // ---- weitere Ansichten
-    h.state.visualsTab = 1;
-    h.frames(30);
-    h.shot("06_radar");
-    h.state.visualsTab = 2;
-    h.frames(30);
-    h.shot("07_builder");
-    for (int i = 0; i < 4; ++i) h.key(ImGuiKey_Tab);  // Sektionen, Avatar, Tabs, Liste
     h.key(ImGuiKey_Delete);
     h.frames(20);
-    h.shot("08_builder_loeschmodal");
+    h.shot("14_konfiguration_loeschmodal");
     const size_t slotsBefore = h.slots->slots().size();
+    for (int i = 0; i < 6; ++i) h.key(ImGuiKey_Tab);  // Fokus bleibt im Modal gefangen
     h.key(ImGuiKey_Escape);
     h.frames(20);
     h.check(h.slots->slots().size() == slotsBefore, "Esc im Löschmodal bricht ab, nichts gelöscht");
-    h.key(ImGuiKey_Delete);
-    h.frames(5);
-    int guard = 0;
-    while (guard++ < 6) h.key(ImGuiKey_Tab);  // Fokus bleibt im Modal gefangen
-    h.frames(5);
-    h.key(ImGuiKey_Escape);
-    h.frames(20);
 
-    h.state.section = static_cast<int>(ui::Section::Profile);
-    h.frames(30);
-    h.shot("09_profil");
-    h.state.section = static_cast<int>(ui::Section::System);
-    h.frames(30);
-    h.shot("10_system");
-    h.state.section = static_cast<int>(ui::Section::Alerts);
-    h.frames(30);
-    h.shot("11_warnungen_leerzustand");
-    h.state.section = static_cast<int>(ui::Section::Loot);
-    h.frames(30);
-    h.shot("12_liste");
-    h.state.section = static_cast<int>(ui::Section::Gallery);
-    h.frames(30);
-    h.mouseMove(1480, 358);
-    h.frames(40);
-    h.shot("13_bausteine_tooltip");
-
-    h.state.loginVisible = true;
-    h.frames(30);
-    h.shot("14_anmeldung");
-    h.key(ImGuiKey_Tab);
-    h.type("operator");
-    h.key(ImGuiKey_Tab);
-    h.type("ab");
-    h.key(ImGuiKey_Enter);
-    h.frames(10);
-    h.shot("15_anmeldung_laedt");
-    h.frames(70);
-    h.shot("16_anmeldung_fehler");
-    h.type("cdef");
-    h.key(ImGuiKey_Enter);
-    h.frames(80);
-    h.check(!h.state.loginVisible, "Anmeldung: Stub lässt nach gültiger Eingabe durch");
-
-    // ---- Skalierung und Mindestgröße
-    h.state.section = static_cast<int>(ui::Section::Visuals);
-    h.state.visualsTab = 0;
+    // ---- Skalierung, Mindestgröße, Hochkontrast
+    h.state.tab = 0;
     h.applyScale(1.25f, 2000, 1250);
     h.frames(30);
-    h.shot("17_esp_125");
+    h.shot("15_spieler_125");
     h.applyScale(1.5f, 2400, 1500);
     h.frames(30);
-    h.shot("18_esp_150");
+    h.shot("16_spieler_150");
     h.applyScale(1.0f, 1280, 720);
     h.frames(30);
-    h.shot("19_esp_mindestgroesse");
+    h.shot("17_spieler_mindestgroesse");
     h.ui.t = hc;
     h.applyScale(1.0f, 1600, 1000);
     h.frames(30);
-    h.shot("20_esp_hochkontrast");
+    h.shot("18_spieler_hochkontrast");
 
-    // Bewegung reduzieren: ein Schalter springt ohne Zwischenwerte.
+    // Bewegung reduzieren: eine Animation springt ohne Zwischenwerte.
     h.ui.reduceMotion = true;
     const float v0 = h.ui.anim(4242, 0.0f, 160.0f);
     const float v1 = h.ui.anim(4242, 1.0f, 160.0f);

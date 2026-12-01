@@ -41,7 +41,6 @@ std::string App::openJsonDialog() { return platform::openJsonDialog(window_.hand
 std::string App::saveJsonDialog(const std::string& suggestedName) { return platform::saveJsonDialog(window_.handle(), suggestedName); }
 const char* App::adapterName() const { return renderer_ ? renderer_->adapterName() : ""; }
 bool App::softwareRenderer() const { return renderer_ && renderer_->software(); }
-int App::activeBackend() const { return renderer_ ? static_cast<int>(renderer_->backend()) : 0; }
 
 float App::effectiveScale() const {
     static const float fixed[] = {1.0f, 1.25f, 1.5f};

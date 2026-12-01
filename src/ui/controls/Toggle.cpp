@@ -21,27 +21,30 @@ bool Toggle::draw(const ImRect& r, bool& value) {
         }
     }
 
-    const float p = frozen_ >= 0.0f ? frozen_ : anim(0, value ? 1.0f : 0.0f, t.animBase);
+    const float p = frozen_ >= 0.0f ? frozen_ : anim(0, mixed_ ? 0.5f : (value ? 1.0f : 0.0f), t.animBase);
     const float hov = anim(1, h.hovered ? 1.0f : 0.0f, t.animFast);
     const float press = anim(2, h.held ? 1.0f : 0.0f, t.animFast);
     const float rad = ui_.px(t.radiusControl);
 
     const ImU32 trackOn = disabled_ ? t.accentMuted : t.accent;
     const ImU32 frameOff = disabled_ ? t.hairline : Ui::mix(t.hairlineActive, t.textMuted, hov);
-    const ImU32 knobLine = disabled_ ? t.textDisabled : Ui::mix(Ui::mix(t.textMuted, t.text, hov), t.text, p);
+    const ImU32 knob = disabled_ ? t.textDisabled : Ui::mix(Ui::mix(t.textMuted, t.text, hov * 0.5f), t.text, p);
     ui_.fill(r, Ui::mix(disabled_ ? t.card : t.base, trackOn, p), rad);
     ui_.frameCtl(r, Ui::mix(frameOff, trackOn, p));
 
-    // Knopf: links und hohl = aus, rechts und gefüllt mit Kerbe = an. Gedrückt wird er zur Mitte hin breiter.
+    // Ein System für alle Schalter: der Knopf ist immer gefüllt, seine Lage trägt den Zustand
+    // (links = aus, Mitte = gemischt, rechts = an). Rechts kommt eine Kerbe dazu. Gedrückt wird er breiter.
     const float pad = ui_.px(3), base = ui_.px(14), grow = ImFloor(press * ui_.px(3));
     const float travel = r.GetWidth() - pad * 2 - base;
     float x = ImFloor(r.Min.x + pad + travel * p);
     if (p > 0.5f) x -= grow;
-    const ImRect knob(x, r.Min.y + pad, x + base + grow, r.Max.y - pad);
-    ui_.fill(knob, Ui::withAlpha(knobLine, p), ui_.px(1));
-    ui_.stroke(knob, knobLine, ui_.px(1));
-    const float cx = ImFloor((knob.Min.x + knob.Max.x) * 0.5f) - ui_.px(1);
-    ui_.fill(ImRect(cx, knob.Min.y + ui_.px(3), cx + ui_.px(2), knob.Max.y - ui_.px(3)), Ui::withAlpha(trackOn, p));
+    const ImRect knobRect(x, r.Min.y + pad, x + base + grow, r.Max.y - pad);
+    ui_.fill(knobRect, knob, ui_.px(1));
+    const float cx = ImFloor((knobRect.Min.x + knobRect.Max.x) * 0.5f) - ui_.px(1), cy = ImFloor((knobRect.Min.y + knobRect.Max.y) * 0.5f) - ui_.px(1);
+    if (mixed_)
+        ui_.fill(ImRect(knobRect.Min.x + ui_.px(3), cy, knobRect.Max.x - ui_.px(3), cy + ui_.px(2)), trackOn);
+    else
+        ui_.fill(ImRect(cx, knobRect.Min.y + ui_.px(3), cx + ui_.px(2), knobRect.Max.y - ui_.px(3)), Ui::withAlpha(trackOn, ImSaturate(p * 2.0f - 1.0f)));
 
     if (h.ring) ui_.ring(r, rad);
     return changed;

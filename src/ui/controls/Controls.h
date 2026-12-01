@@ -55,10 +55,15 @@ public:
         frozen_ = progress;
         return *this;
     }
+    Toggle& mixed(bool v) {  // dritter Zustand eines Master-Schalters: Knopf in der Mitte
+        mixed_ = v;
+        return *this;
+    }
     bool draw(const ImRect& r, bool& value);
 
 private:
     float frozen_ = -1.0f;
+    bool mixed_ = false;
 };
 
 enum class Check { Off, On, Mixed };
@@ -115,6 +120,15 @@ public:
     bool draw(const ImRect& r, std::span<const char* const> labels, int& index);
 };
 
+// Segment-Reihe: genau eine von n Stufen. Ein Tab-Stopp, Pfeil links/rechts wechselt.
+// Die gewählte Stufe trägt eine helle Fläche und einen Unterstrich; alle Stufen bis dorthin sind markiert.
+class SegmentRow : public Control<SegmentRow> {
+public:
+    using Control::Control;
+    static ImVec2 size(const Ui& ui, int count) { return ImVec2(ui.px(28) * static_cast<float>(count) + ui.px(1) * static_cast<float>(count + 1), ui.px(22)); }
+    bool draw(const ImRect& r, std::span<const char* const> labels, int& index);
+};
+
 // Schieberegler mit Kerben und Rastpunkten. Tastatur: Pfeile = ein Schritt, Umschalt/Bild = zehn Schritte,
 // Pos1/Ende = Grenzen. Beim Ziehen rastet der Wert an Hauptkerben ein (Alt hebt das auf).
 class Slider : public Control<Slider> {
@@ -135,12 +149,18 @@ public:
         forceGrab_ = v;
         return *this;
     }
+    Slider& compact(bool v = true) {  // ohne Beschriftung, für Zeilen und Topbar (22 px hoch)
+        compact_ = v;
+        return *this;
+    }
     static float height(const Ui& ui) { return ui.px(44); }
+    static float compactHeight(const Ui& ui) { return ui.px(22); }
     bool draw(const ImRect& r, float& value);
+    bool grabbedNow() const { return held_; }
 
 private:
     float min_ = 0, max_ = 100, step_ = 1, minor_ = 0, major_ = 0;
-    bool forceGrab_ = false;
+    bool forceGrab_ = false, compact_ = false, held_ = false;
 };
 
 // Zahlenfeld mit Einheit. Ziehen verändert, Doppelklick oder Enter öffnet die Direkteingabe,
@@ -221,6 +241,14 @@ public:
     using Control::Control;
     static float width(const Ui& ui, int count) { return ui.px(16) * static_cast<float>(count) + ui.px(8) * static_cast<float>(count - 1); }
     bool draw(const ImRect& r, std::span<const ImU32> colors, int& index);
+};
+
+// Farbfeld: zeigt die Farbe, öffnet eine Palette mit Hex-Eingabe. Pfeile wählen, Enter übernimmt, Esc schließt.
+class ColorField : public Control<ColorField> {
+public:
+    using Control::Control;
+    static ImVec2 size(const Ui& ui) { return ImVec2(ui.px(28), ui.px(18)); }
+    bool draw(const ImRect& r, ImU32& color);
 };
 
 class Scrollbar : public Control<Scrollbar> {

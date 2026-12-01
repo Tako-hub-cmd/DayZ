@@ -1,0 +1,20 @@
+{
+  "version": 3,
+  "esp": {
+    "boxes": true,
+    "filled": true,
+    "corner": 1,
+    "lineWidth": 1.5,
+    "fillOpacity": 20,
+    "color": 2,
+    "distance": 480,
+    "skeleton": false,
+    "healthBar": true,
+    "nameBar": true,
+    "snaplines": 1,
+    "lootCat": [true, false, true, false, false, false, false, true],
+    "lootTier3": true,
+    "vehicles": false
+  },
+  "radar": { "zoom": 450, "rotate": false, "players": true }
+}

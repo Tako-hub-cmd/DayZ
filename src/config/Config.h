@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -6,56 +7,114 @@
 // Zwei Dokumente: Profile (ein Konfigurationsslot) und Prefs (Einstellungen der Anwendung).
 namespace cfg {
 
-inline constexpr int kSchemaVersion = 3;
+inline constexpr int kSchemaVersion = 4;
 inline constexpr int kLootCategories = 8;
-inline constexpr int kWeaponTiers = 5;
+inline constexpr int kInfectedTypes = 4;
 
-struct Esp {
-    bool boxes = true;
+using Rgb = std::uint32_t;  // 0xAABBGGRR, identisch zu ImU32
+
+constexpr Rgb rgb(std::uint32_t hex) { return 0xFF000000u | ((hex & 0xFFu) << 16) | (hex & 0xFF00u) | ((hex >> 16) & 0xFFu); }
+
+struct BoxStyle {
+    bool enabled = true;
     bool filled = true;
-    int corner = 1;  // 0 eckig, 1 abgerundet, 2 angeschnitten
-    float lineWidth = 1.5f;
-    float fillOpacity = 14.0f;  // Prozent
-    int color = 0;
-    bool visibleOnly = false;
-    bool tiers[kWeaponTiers] = {true, true, true, false, false};
-    float distance = 350.0f;  // Meter, 50..1200, Rastung 10
-    bool players = true;
-    bool infected = true;
-    bool animals = false;
-    bool vehicles = true;
+    int corner = 1;            // 0 eckig, 1 abgerundet, 2 Bracket
+    float lineWidth = 2.0f;    // 1..4 px, Rastung 1
+    float fillOpacity = 14.0f; // 0..100 %
+    Rgb color = rgb(0x4C6EF5);
+};
+
+struct Players {
+    BoxStyle box;
     bool skeleton = true;
-    bool healthBar = true;
-    bool nameBar = true;
+    Rgb skeletonColor = rgb(0xE4E8EF);
+    bool name = true;
+    Rgb nameColor = rgb(0xE4E8EF);
+    bool health = true;
+    Rgb healthColor = rgb(0x2C3444);
     bool weapon = true;
-    bool distanceTag = true;
+    Rgb weaponColor = rgb(0x78818F);
+    bool distanceLabel = true;
+    Rgb distanceColor = rgb(0xE4E8EF);
     bool headDot = false;
-    int snaplines = 1;  // 0 aus, 1 unten, 2 oben
-    bool lootCat[kLootCategories] = {true, true, true, false, false, false, false, false};
-    bool lootTier3 = true;
-    bool lootDistance = false;
-    bool lootContainers = true;
-    bool lootCorpses = false;
+    Rgb headDotColor = rgb(0xE0A458);
+    bool snaplines = false;
+    Rgb snapColor = rgb(0x4C6EF5);
+    bool lineOfSight = false;
+    bool aliveOnly = true;
+    bool armedOnly = false;
+    bool teamMark = true;
+    Rgb teamColor = rgb(0x4FA97A);
+};
+
+struct Infected {
+    BoxStyle box{true, false, 2, 1.0f, 10.0f, rgb(0xE0A458)};
+    bool skeleton = false;
+    Rgb skeletonColor = rgb(0xE4E8EF);
+    bool typeLabel = true;
+    Rgb typeColor = rgb(0xE0A458);
+    bool health = true;
+    Rgb healthColor = rgb(0x2C3444);
+    bool types[kInfectedTypes] = {true, true, true, true};  // Normal, Runner, Brute, Screamer
+    bool aggressiveOnly = false;
+    float limit = 50.0f;  // 1..200
+};
+
+struct Loot {
+    bool cats[kLootCategories] = {true, true, true, false, false, false, false, false};
+    int minTier = 1;  // 1..5
+    bool conditionOnly = false;
+    float minValue = 0.0f;  // 0..1000, Rastung 10
+    bool showDistance = true;
+    bool name = true;
+    bool containers = true;
+    bool corpses = false;
+    char filter[64] = "";    // Begriffe mit Leerzeichen getrennt, "-wort" schließt aus
+    float maxHits = 100.0f;  // 10..500
+};
+
+struct World {
+    bool grass = true;
+    float timeOfDay = 12.0f;  // Stunden, 0..24, Rastung 0,5
+    int weather = 0;          // 0 klar, 1 bewölkt, 2 Regen, 3 Sturm
+    float fog = 10.0f;        // 0..100 %
+    bool vehicles = true;
+    bool animals = false;
+    bool corpses = false;
+    bool containers = true;
+    bool doors = false;
+    bool bases = true;
+    bool freecam = false;
+    float viewDistance = 1500.0f;  // 500..5000 m, Rastung 100
+    float fov = 75.0f;             // 60..120 Grad
 };
 
 struct Radar {
-    bool enabled = true;
     int map = 0;
-    float zoom = 300.0f;  // Meter bis zum Rand, 50..1200, Rastung 10
+    float zoom = 300.0f;  // 50..1200 m, Rastung 10
     bool rotate = true;
-    bool altitude = true;
-    bool grid = false;
     bool players = true;
+    Rgb playerColor = rgb(0xE4E8EF);
     bool infected = true;
-    bool animals = false;
-    bool vehicles = true;
+    Rgb infectedColor = rgb(0xE0A458);
     bool loot = false;
+    Rgb lootColor = rgb(0x4FA97A);
+    bool vehicles = true;
+    Rgb vehicleColor = rgb(0x4C6EF5);
+    bool altitude = true;
+    float background = 85.0f;  // 0..100 %
 };
 
 struct Profile {
-    Esp esp;
+    float distance = 350.0f;  // global, 50..1200 m, Rastung 10
+    Players players;
+    Infected infected;
+    Loot loot;
+    World world;
     Radar radar;
 };
+
+inline constexpr int kHotkeys = 4;  // Suche, nächster Tab, vorheriger Tab, Bewegung reduzieren
 
 struct Prefs {
     int language = 0;  // 0 Deutsch, 1 Englisch
@@ -68,6 +127,7 @@ struct Prefs {
     int windowX = 0, windowY = 0, windowW = 0, windowH = 0;
     bool windowMaximized = false;
     std::string activeSlot;
+    std::string hotkeys[kHotkeys] = {"F3", "F6", "F4", "F8"};  // Tastennamen
 };
 
 enum class LoadStatus {
@@ -82,7 +142,7 @@ enum class LoadStatus {
 struct LoadResult {
     LoadStatus status = LoadStatus::Ok;
     int fromVersion = kSchemaVersion;
-    std::string detail;  // betroffener Schlüssel, nur für Protokoll und Anzeige
+    std::string detail;  // betroffener Schlüssel, für Protokoll und Anzeige
     bool usable() const { return status == LoadStatus::Ok || status == LoadStatus::Migrated; }
 };
 
@@ -104,6 +164,9 @@ struct SlotInfo {
     std::string size;      // "4,2 KB"
     LoadStatus status = LoadStatus::Ok;
     int version = kSchemaVersion;
+    float distance = 0;    // Kennwerte für die Slot-Details, nur bei lesbarem Slot
+    bool playerBoxes = false, infectedBoxes = false;
+    int lootCategories = 0;
 };
 
 // Konfigurationsslots als einzelne Dateien in einem Verzeichnis.

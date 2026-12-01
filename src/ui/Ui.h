@@ -101,6 +101,13 @@ struct NumberEditState {
     float dragValue = 0, dragX = 0;
 };
 
+struct ColorPopupState {
+    ImGuiID id = 0;
+    char hex[10] = "";
+    int highlight = 0;
+    bool appearing = false;
+};
+
 class Ui {
 public:
     theme::Tokens t;
@@ -118,6 +125,9 @@ public:
     EditState edit;
     DropdownState drop;
     NumberEditState number;
+    ColorPopupState color;
+    ImGuiID markId = 0;    // von der Suche angesprungene Zeile
+    double markTime = -100.0;
 
     void beginFrame(float deltaSeconds, double now);
     void endFrame();
@@ -146,7 +156,7 @@ public:
     void frame(const ImRect& r, ImU32 color);       // Außenradius, aus dem Atlas
     void frameCtl(const ImRect& r, ImU32 color);    // Control-Radius, aus dem Atlas
     void ring(const ImRect& r, float rounding);     // Fokusring
-    void icon(Icon ic, const ImRect& box, ImU32 color, float size = 16);
+    void icon(Icon ic, const ImRect& box, ImU32 color, float size = 16, float stroke = 1.5f, float fit = 0.0f);
 
     // Animation: ease-out (kubisch) vom aktuellen Wert zum Ziel. "Bewegung reduzieren" springt.
     float anim(ImGuiID id, float target, float milliseconds);

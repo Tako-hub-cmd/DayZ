@@ -24,6 +24,7 @@ add_executable(ui_snapshot
     ${ROOT}/src/assets/Effects.cpp
     ${ROOT}/src/assets/Fonts.cpp
     ${ROOT}/src/assets/Model.cpp
+    ${ROOT}/src/render/Scene.cpp
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp

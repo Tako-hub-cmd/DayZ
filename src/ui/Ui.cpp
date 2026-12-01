@@ -270,10 +270,10 @@ void Ui::ring(const ImRect& r, float rounding) {
     stroke(ImRect(r.Min.x - off, r.Min.y - off, r.Max.x + off, r.Max.y + off), t.focusRing, rounding + off, w);
 }
 
-void Ui::icon(Icon ic, const ImRect& box, ImU32 color, float size) {
+void Ui::icon(Icon ic, const ImRect& box, ImU32 color, float size, float stroke, float fit) {
     const float sz = px(size);
     const ImVec2 o(ImFloor(box.Min.x + (box.GetWidth() - sz) * 0.5f), ImFloor(box.Min.y + (box.GetHeight() - sz) * 0.5f));
-    assets::drawIcon(dl, ic, o, sz, col(color), ImMax(1.0f, 1.5f * s));
+    assets::drawIcon(dl, ic, o, sz, col(color), ImMax(1.0f, stroke * s), fit);
 }
 
 Ui::AnimSlot& Ui::slot(ImGuiID id) {

@@ -14,43 +14,143 @@ void AppState::notify(core::S text, bool ok, const char* detail, double now) {
 
 namespace {
 
-const Icon kSectionIcons[] = {Icon::Person, Icon::Eye, Icon::Flask, Icon::Warning, Icon::List, Icon::Layers};
-const S kSectionNames[] = {S::SecProfile, S::SecVisuals, S::SecSystem, S::SecAlerts, S::SecLoot, S::SecGallery};
-const S kTabNames[] = {S::TabEsp, S::TabRadar, S::TabBuilder};
-const S kCrumbTabs[] = {S::CrumbEsp, S::CrumbRadar, S::CrumbBuilder};
+constexpr int kMaxResults = 8;
+
+int collectResults(const AppState& state, const SearchEntry* out[kMaxResults]) {
+    int n = 0;
+    if (!state.search[0]) return 0;
+    for (const SearchEntry& e : searchIndex()) {
+        if (n >= kMaxResults) break;
+        if (containsNoCase(tr(e.label), state.search) || containsNoCase(tr(e.group), state.search)) out[n++] = &e;
+    }
+    return n;
+}
+
+void jumpTo(Ui& ui, AppState& state, const SearchEntry& e) {
+    // Treffer: in den Tab springen und die Zeile markieren.
+    state.tab = e.tab;
+    state.group[e.tab] = e.group;
+    ui.markId = rowId(e.tab, e.label);
+    ui.markTime = ui.time;
+    state.search[0] = 0;
+    state.searchHighlight = 0;
+    ui.edit.id = 0;
+    ui.focus.clear();
+}
 
 }  // namespace
+
+void Shell::searchResults(Ui& ui, AppState& state, const ImRect& field, bool focused) {
+    const theme::Tokens& t = ui.t;
+    const SearchEntry* results[kMaxResults];
+    const int n = collectResults(state, results);
+    if (!focused || !state.search[0]) return;
+    state.searchHighlight = ImClamp(state.searchHighlight, 0, ImMax(0, n - 1));
+    if (ui.key(ImGuiKey_DownArrow)) state.searchHighlight = ImMin(state.searchHighlight + 1, ImMax(0, n - 1));
+    if (ui.key(ImGuiKey_UpArrow)) state.searchHighlight = ImMax(state.searchHighlight - 1, 0);
+
+    const float row = ui.px(t.rowHeight), pad = ui.px(4);
+    const float w = ImMax(field.GetWidth(), ui.px(340));
+    const ImRect popup(field.Max.x - w, field.Max.y + ui.px(4), field.Max.x, field.Max.y + ui.px(4) + pad * 2 + row * static_cast<float>(ImMax(1, n)));
+    ui.beginOverlay("##search", popup, false);
+    ui.fill(popup, t.cardHigh, ui.px(t.radiusOuter));
+    ui.frame(popup, t.hairlineActive);
+    const SearchEntry* picked = nullptr;
+    if (n == 0) {
+        ui.textIn(ImRect(popup.Min.x, popup.Min.y + pad, popup.Max.x, popup.Max.y - pad), Align::Center, t.textMuted, Font::Small, tr(S::NoMatches));
+    }
+    const ImVec2 delta = ImGui::GetIO().MouseDelta;
+    char where[96];
+    for (int i = 0; i < n; ++i) {
+        const ImRect line(popup.Min.x + pad, popup.Min.y + pad + row * static_cast<float>(i), popup.Max.x - pad, popup.Min.y + pad + row * static_cast<float>(i + 1));
+        const Hit h = ui.hit(ui.id(i, ui.id("search.results")), line, false, false);
+        if (h.hovered && (delta.x != 0.0f || delta.y != 0.0f)) state.searchHighlight = i;
+        if (h.clicked) picked = results[i];
+        if (i == state.searchHighlight) ui.fill(line, t.hairline, ui.px(t.radiusControl));
+        std::snprintf(where, sizeof(where), "%s > %s", tr(tabDef(results[i]->tab).name), tr(results[i]->group));
+        const float ww = ui.measure(Font::MonoSmall, where).x;
+        ui.textIn(ImRect(line.Min.x + ui.px(8), line.Min.y, line.Max.x - ww - ui.px(20), line.Max.y), Align::Left, t.text, Font::Body, tr(results[i]->label));
+        ui.textIn(ImRect(line.Max.x - ww - ui.px(8), line.Min.y, line.Max.x - ui.px(8) + 1, line.Max.y), Align::Left, t.textMuted, Font::MonoSmall, where);
+    }
+    ui.endOverlay();
+    if (n > 0 && (ui.key(ImGuiKey_Enter, false) || ui.key(ImGuiKey_KeypadEnter, false))) picked = results[state.searchHighlight];
+    if (picked) jumpTo(ui, state, *picked);
+}
 
 void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
     const theme::Tokens& t = ui.t;
     ui.fill(r, t.card, ui.px(t.radiusOuter));
     ui.frame(r, t.hairline);
+    const float midY = ImFloor((r.Min.y + r.Max.y) * 0.5f);
 
-    // Breadcrumb: zwei Zeilen, unten klein, gedämpft, Monospace.
+    // Breadcrumb spiegelt den aktiven Tab: oben das Modul, unten "Modul > Gruppe".
+    const TabDef& def = tabDef(state.tab);
+    if (state.group[state.tab] == S::Empty) state.group[state.tab] = def.cardCount > 0 ? def.cards[0].group : S::GroupSlots;
     const float x = r.Min.x + ui.px(16);
     char crumb[96];
-    const char* section = tr(kSectionNames[state.section]);
-    const char* sub = state.section == static_cast<int>(Section::Visuals) ? tr(kCrumbTabs[state.visualsTab]) : tr(S::CrumbOverview);
-    std::snprintf(crumb, sizeof(crumb), "%s > %s", section, sub);
-    ui.textIn(ImRect(x, r.Min.y + ui.px(11), x + ui.px(152), r.Min.y + ui.px(27)), Align::Left, t.text, Font::Title, section);
-    ui.textIn(ImRect(x, r.Min.y + ui.px(30), x + ui.px(152), r.Min.y + ui.px(44)), Align::Left, t.textMuted, Font::MonoSmall, crumb);
+    std::snprintf(crumb, sizeof(crumb), "%s > %s", tr(def.name), tr(state.group[state.tab]));
+    const float nameW = ui.measure(Font::Title, tr(def.name)).x;
+    ui.textIn(ImRect(x, r.Min.y + ui.px(11), x + ui.px(160), r.Min.y + ui.px(27)), Align::Left, t.text, Font::Title, tr(def.name));
+    ui.textIn(ImRect(x, r.Min.y + ui.px(30), x + ui.px(160), r.Min.y + ui.px(44)), Align::Left, t.textMuted, Font::MonoSmall, crumb);
+    if (state.dirty) {
+        // Ungespeicherte Änderungen: kleines Warnquadrat hinter dem Modulnamen.
+        const ImRect mark(x + nameW + ui.px(8), r.Min.y + ui.px(16), x + nameW + ui.px(14), r.Min.y + ui.px(22));
+        ui.fill(mark, t.warning);
+        Hit hm;
+        hm.hovered = ui.hovering(ImRect(mark.Min.x - ui.px(4), mark.Min.y - ui.px(4), mark.Max.x + ui.px(4), mark.Max.y + ui.px(4)));
+        ui.tooltip(ui.id("dirty"), hm, mark, tr(S::Unsaved));
+    }
 
-    // Sechs Icon-Tabs im eingesenkten Pill.
-    const char* tips[6];
-    for (int i = 0; i < 6; ++i) tips[i] = tr(kSectionNames[i]);
-    const ImVec2 pill = IconTabs::size(ui, 6);
-    const float px0 = x + ui.px(168), py0 = ImFloor(r.Min.y + (r.GetHeight() - pill.y) * 0.5f);
-    IconTabs(ui, ui.id("sections")).draw(ImRect(px0, py0, px0 + pill.x, py0 + pill.y), kSectionIcons, tips, state.section);
+    // Sechs Icon-Tabs, 1:1 zu den Tabs.
+    Icon icons[kTabCount];
+    const char* tips[kTabCount];
+    for (int i = 0; i < kTabCount; ++i) {
+        icons[i] = tabDef(i).icon;
+        tips[i] = tr(tabDef(i).name);
+    }
+    const ImVec2 pill = IconTabs::size(ui, kTabCount);
+    const float pillX = x + ui.px(176), pillY = ImFloor(r.Min.y + (r.GetHeight() - pill.y) * 0.5f);
+    IconTabs(ui, ui.id("tabs")).draw(ImRect(pillX, pillY, pillX + pill.x, pillY + pill.y), icons, tips, state.tab);
 
-    // Avatar mit Rollen-Badge darunter. Führt zum Profil.
+    // Ganz rechts: Avatar, darunter das Rollen-Badge.
     const data::Profile profile = state.data->profile();
     const S roleName = profile.role == data::Role::Admin ? S::RoleAdmin : (profile.role == data::Role::Moderator ? S::RoleModerator : S::RoleUser);
     const float cx = r.Max.x - ui.px(16) - ui.px(24);
     const ImRect area(cx - ui.px(24), r.Min.y + ui.px(6), cx + ui.px(24), r.Max.y - ui.px(6));
     const ImGuiID avatarId = ui.id("avatar");
+
+    // Suchfeld über alle Tabs.
+    const ImGuiID searchId = ui.id("search");
+    const ImRect field(area.Min.x - ui.px(16) - ui.px(220), midY - ui.px(14), area.Min.x - ui.px(16), midY + ui.px(14));
+
+    // Globale Distanz: Regler mit Kerben, Zahlenfeld mit Einheit. 50-1200 m, Rastung 10.
+    {
+        const float fieldW = ui.px(72);
+        const ImRect number(field.Min.x - ui.px(20) - fieldW, midY - ui.px(11), field.Min.x - ui.px(20), midY + ui.px(11));
+        const float labelW = ui.measure(Font::Small, tr(S::Distance)).x;
+        const float left = pillX + pill.x + ui.px(24) + labelW + ui.px(10);
+        const float sliderW = ImClamp(number.Min.x - ui.px(8) - left, ui.px(120), ui.px(320));
+        const ImRect track(number.Min.x - ui.px(8) - sliderW, midY - ui.px(11), number.Min.x - ui.px(8), midY + ui.px(11));
+        ui.textIn(ImRect(track.Min.x - ui.px(10) - labelW, r.Min.y, track.Min.x - ui.px(10) + 1, r.Max.y), Align::Left, t.textMuted, Font::Small, tr(S::Distance));
+        const ImGuiID distId = ui.id("distance");
+        bool changed = Slider(ui, distId).range(50.0f, 1200.0f, 10.0f).notches(50.0f, 200.0f).compact().tip(tr(S::DistanceTip)).draw(track, state.profile.distance);
+        changed |= NumberField(ui, ui.id(2, distId)).range(50.0f, 1200.0f, 10.0f).unit("m").tip(tr(S::NumberTip)).draw(number, state.profile.distance);
+        if (changed) state.dirty = true;
+    }
+
+    TextField search(ui, searchId);
+    if (search.search().placeholder(tr(S::SearchSettings)).tip(tr(S::SearchShortcut)).draw(field, state.search, static_cast<int>(sizeof(state.search)))) state.searchHighlight = 0;
+    const bool searchFocused = ui.focus.has(searchId);
+    // Esc im Suchfeld leert zuerst den Text.
+    if (searchFocused && state.search[0] && ui.layers.open(ui.id("search.layer"))) {
+        state.search[0] = 0;
+        ui.edit.id = 0;
+    }
+    searchResults(ui, state, field, searchFocused);
+
     const Hit h = ui.hit(avatarId, area);
-    ui.tooltip(avatarId, h, area, tr(S::SecProfile));
-    if (h.activated) state.section = static_cast<int>(Section::Profile);
+    ui.tooltip(avatarId, h, area, profile.name);
+    if (h.activated) state.tab = static_cast<int>(Tab::Config);
     const float hov = ui.anim(avatarId, h.hovered ? 1.0f : 0.0f, t.animFast);
     const ImVec2 center(cx, r.Min.y + ui.px(6) + ui.px(13));
     ui.dl->AddCircleFilled(center, ui.px(13), ui.col(t.cardHigh), 32);
@@ -60,6 +160,26 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
     ui.frameCtl(badge, t.hairlineActive);
     ui.textIn(badge, Align::Center, t.textMuted, Font::Small, tr(roleName));
     if (h.ring) ui.ring(area, ui.px(t.radiusControl));
+}
+
+void Shell::hotkeys(Ui& ui, AppState& state) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImGuiID searchId = ui.id("search");
+    if (io.KeyCtrl && ui.key(ImGuiKey_K, false)) ui.focus.set(searchId, true);
+    if (ui.typing() || ui.layers.any() || config_.capturing() || io.KeyCtrl || io.KeyAlt) return;
+    for (int i = 0; i < cfg::kHotkeys; ++i) {
+        const ImGuiKey key = keyFromName(state.prefs.hotkeys[i].c_str());
+        if (key == ImGuiKey_None || !ImGui::IsKeyPressed(key, false)) continue;
+        switch (i) {
+            case 0: ui.focus.set(searchId, true); break;
+            case 1: state.tab = (state.tab + 1) % kTabCount; break;
+            case 2: state.tab = (state.tab + kTabCount - 1) % kTabCount; break;
+            default:
+                state.prefs.reduceMotion = !state.prefs.reduceMotion;
+                state.services->prefsChanged();
+                break;
+        }
+    }
 }
 
 void Shell::notice(Ui& ui, AppState& state, ImVec2 display) {
@@ -73,21 +193,23 @@ void Shell::notice(Ui& ui, AppState& state, ImVec2 display) {
     else
         std::snprintf(line, sizeof(line), "%s", tr(state.notice.text));
     const float w = ImMin(ui.measure(Font::Body, line).x + ui.px(52), display.x - ui.px(48)), h = ui.px(32);
-    const float x = ImFloor((display.x - w) * 0.5f), y = display.y - ui.px(24) - h + ImFloor((1.0f - a) * ui.px(8));
+    const float x = ImFloor((display.x - w) * 0.5f), y = display.y - ui.px(32) - h + ImFloor((1.0f - a) * ui.px(8));
     const ImRect r(x, y, x + w, y + h);
-    const float saved = ui.alpha;
+    ImDrawList* saved = ui.dl;
+    ui.dl = ImGui::GetForegroundDrawList();
+    const float alpha = ui.alpha;
     ui.alpha *= a;
     ui.fill(r, t.cardHigh, ui.px(t.radiusOuter));
     ui.frame(r, state.notice.ok ? t.hairlineActive : t.warning);
     ui.icon(state.notice.ok ? Icon::Check : Icon::Warning, ImRect(r.Min.x + ui.px(8), r.Min.y, r.Min.x + ui.px(32), r.Max.y), state.notice.ok ? t.success : t.warning, 14);
     ui.textIn(ImRect(r.Min.x + ui.px(36), r.Min.y, r.Max.x - ui.px(12), r.Max.y), Align::Left, t.text, Font::Body, line);
-    ui.alpha = saved;
+    ui.alpha = alpha;
+    ui.dl = saved;
 }
 
 void Shell::draw(Ui& ui, AppState& state) {
     const theme::Tokens& t = ui.t;
-    ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 display = io.DisplaySize;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
 
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(display);
@@ -102,74 +224,28 @@ void Shell::draw(Ui& ui, AppState& state) {
         ui.dl->CmdBuffer.reserve(64);
         reserved_ = true;
     }
+    hotkeys(ui, state);
 
-    if (state.loginVisible) {
-        login_.draw(ui, state, ImRect(0, 0, display.x, display.y));
-    } else {
-        const ImGuiID searchId = ui.id("search");
-        if (io.KeyCtrl && ui.key(ImGuiKey_K, false)) {
-            state.section = static_cast<int>(Section::Visuals);
-            if (state.visualsTab == 2) state.visualsTab = 0;
-            ui.focus.set(searchId, true);
-        }
+    const float margin = ui.px(24), pad = ui.px(t.cardPadding), gap = ui.px(t.gap);
+    const float width = ImMin(display.x - margin * 2, ui.px(1872));
+    const float left = ImFloor((display.x - width) * 0.5f);
+    topbar(ui, state, ImRect(left, ui.px(16), left + width, ui.px(16) + ui.px(56)));
 
-        const float topW = ImMin(ui.px(880), display.x - ui.px(48));
-        const float topX = ImFloor((display.x - topW) * 0.5f);
-        topbar(ui, state, ImRect(topX, ui.px(16), topX + topW, ui.px(16) + ui.px(56)));
+    // Große Karte bis zum unteren Fensterrand: links das Raster, rechts das Panel.
+    const ImRect card(left, ui.px(88), left + width, display.y - ui.px(16));
+    ui.fill(card, t.card, ui.px(t.radiusOuter));
+    ui.frame(card, t.hairline);
+    const ImRect body(card.Min.x + pad, card.Min.y + pad, card.Max.x - pad, card.Max.y - pad);
+    const float panelW = ImClamp(ImFloor(body.GetWidth() * 0.31f), ui.px(360), ui.px(520));
+    const ImRect grid(body.Min.x, body.Min.y, body.Max.x - panelW - gap, body.Max.y);
+    const ImRect panel(body.Max.x - panelW, body.Min.y, body.Max.x, body.Max.y);
 
-        const float pad = ui.px(t.cardPadding), headH = ui.px(40);
-        const float cardW = ImMin(display.x - ui.px(48), ui.px(1552));
-        const float cardX = ImFloor((display.x - cardW) * 0.5f), cardY = ui.px(88);
-        const float availBody = display.y - cardY - ui.px(16) - headH - pad * 2;
-        const bool visuals = state.section == static_cast<int>(Section::Visuals);
-        const float wanted = visuals && state.visualsTab == 0 ? esp_.preferredHeight(ui, cardW - pad * 2, state) : availBody;
-        const float bodyH = ImMax(ui.px(120), ImMin(wanted, availBody));
-        const ImRect card(cardX, cardY, cardX + cardW, cardY + headH + pad * 2 + bodyH);
-        ui.fill(card, t.card, ui.px(t.radiusOuter));
-        ui.frame(card, t.hairline);
-        const ImRect head(card.Min.x + pad, card.Min.y, card.Max.x - pad, card.Min.y + headH);
-        ui.hline(card.Min.x + ui.px(1), card.Max.x - ui.px(1), head.Max.y - ui.px(1), t.hairline);
-        const ImRect body(card.Min.x + pad, head.Max.y + pad, card.Max.x - pad, head.Max.y + pad + bodyH);
-
-        if (visuals) {
-            const char* tabs[3] = {tr(kTabNames[0]), tr(kTabNames[1]), tr(kTabNames[2])};
-            const float tabsW = SegmentTabs::width(ui, tabs);
-            SegmentTabs(ui, ui.id("tabs")).draw(ImRect(head.Min.x - pad + ui.px(4), head.Min.y, head.Min.x - pad + ui.px(4) + tabsW, head.Max.y), tabs, state.visualsTab);
-
-            float right = head.Max.x;
-            if (state.visualsTab != 2) {
-                const ImRect field(right - ui.px(240), head.Min.y + ui.px(6), right, head.Min.y + ui.px(34));
-                TextField(ui, searchId).search().placeholder(tr(S::SearchSettings)).tip(tr(S::SearchShortcut)).draw(field, state.search, static_cast<int>(sizeof(state.search)));
-                right = field.Min.x - ui.px(16);
-            }
-            if (state.dirty) {
-                const char* label = tr(S::Unsaved);
-                const float lw = ui.measure(Font::Small, label).x;
-                const float mx = right - lw - ui.px(14), my = ImFloor(head.Min.y + (headH - ui.px(6)) * 0.5f);
-                ui.fill(ImRect(mx, my, mx + ui.px(6), my + ui.px(6)), t.warning);
-                ui.textIn(ImRect(right - lw, head.Min.y, right + 1, head.Max.y), Align::Left, t.warning, Font::Small, label);
-            }
-            const char* filter = state.search[0] ? state.search : nullptr;
-            (void)filter;
-            if (state.visualsTab == 0)
-                esp_.draw(ui, state, body);
-            else if (state.visualsTab == 1)
-                radar_.draw(ui, state, body);
-            else
-                builder_.draw(ui, state, body);
-        } else {
-            ui.textIn(head, Align::Left, t.text, Font::Title, tr(kSectionNames[state.section]));
-            switch (static_cast<Section>(state.section)) {
-                case Section::Profile: profile_.draw(ui, state, body); break;
-                case Section::System: system_.draw(ui, state, body); break;
-                case Section::Alerts: alerts_.draw(ui, state, body); break;
-                case Section::Loot: loot_.draw(ui, state, body); break;
-                case Section::Gallery: gallery_.draw(ui, state, body); break;
-                default: break;
-            }
-        }
-        notice(ui, state, display);
-    }
+    if (state.tab == static_cast<int>(Tab::Config))
+        config_.draw(ui, state, grid);
+    else
+        drawOptionCards(ui, state, grid);
+    preview_.draw(ui, state, panel);
+    notice(ui, state, display);
 
     // Esc ohne offene Ebene löst den Tastaturfokus.
     if (ui.layers.escUnhandled()) ui.focus.clear();

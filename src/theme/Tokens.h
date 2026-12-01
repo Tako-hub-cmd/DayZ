@@ -27,7 +27,7 @@ struct Tokens {
     Color accentMuted = rgb(0x2A3B7A);
     Color warning = rgb(0xE0A458);
     Color success = rgb(0x4FA97A);
-    Color focusRing = rgb(0x4C6EF5);
+    Color focusRing = rgb(0xE4E8EF);  // bewusst nicht der Akzent
     Color onAccent = rgb(0x06070A);
     Color scrim = rgb(0x05060A, 184);
 
