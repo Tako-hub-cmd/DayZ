@@ -15,6 +15,12 @@ const char* const kEn[] = {
 #undef X
 };
 
+const char* const kNames[] = {
+#define X(id, de, en) #id,
+#include "core/Strings.def"
+#undef X
+};
+
 Lang g_lang = Lang::De;
 
 }  // namespace
@@ -26,6 +32,11 @@ const char* tr(S id) {
     const int i = static_cast<int>(id);
     if (i < 0 || i >= static_cast<int>(S::Count_)) return "";
     return g_lang == Lang::En ? kEn[i] : kDe[i];
+}
+
+const char* name(S id) {
+    const int i = static_cast<int>(id);
+    return i < 0 || i >= static_cast<int>(S::Count_) ? "" : kNames[i];
 }
 
 }  // namespace core

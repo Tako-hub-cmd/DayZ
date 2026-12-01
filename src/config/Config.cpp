@@ -516,6 +516,13 @@ LoadResult parsePrefs(const std::string& text, Prefs& out) {
         if (!(glow >= 0.0f && glow <= 1.0f)) return fail(LoadStatus::Invalid, "glowIntensity");
         p.glowIntensity = glow;
     }
+    if (j.contains("blurStrength")) {
+        if (!j["blurStrength"].is_number()) return fail(LoadStatus::Invalid, "blurStrength");
+        const float blur = j["blurStrength"].get<float>();
+        if (!(blur >= 0.0f && blur <= 1.0f)) return fail(LoadStatus::Invalid, "blurStrength");
+        p.blurStrength = blur;
+    }
+    if (!boolean("menuCentered", p.menuCentered) || !integer("menuX", p.menuX, -100000, 100000) || !integer("menuY", p.menuY, -100000, 100000)) return fail(LoadStatus::Invalid, "menu");
     out = p;
     return {};
 }
@@ -535,7 +542,12 @@ std::string serializePrefs(const Prefs& p) {
     for (const std::string& key : p.hotkeys) j["hotkeys"].push_back(key);
     j["accentColor"] = formatColor(p.accentColor);
     j["particles"] = p.particles;
-    j["glowIntensity"] = p.glowIntensity;
+    // Auf drei Stellen runden, damit 0.6f nicht als 0.6000000238 in der Datei steht.
+    j["glowIntensity"] = std::round(static_cast<double>(p.glowIntensity) * 1000.0) / 1000.0;
+    j["blurStrength"] = std::round(static_cast<double>(p.blurStrength) * 1000.0) / 1000.0;
+    j["menuCentered"] = p.menuCentered;
+    j["menuX"] = p.menuX;
+    j["menuY"] = p.menuY;
     return j.dump(2) + "\n";
 }
 

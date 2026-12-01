@@ -15,5 +15,6 @@ enum class Lang : int { De = 0, En = 1 };
 void setLanguage(Lang lang);
 Lang language();
 const char* tr(S id);
+const char* name(S id);  // Bezeichner aus Strings.def, z. B. "NoticeSaved"; die Web-Oberfläche übersetzt selbst
 
 }  // namespace core
