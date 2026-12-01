@@ -8,9 +8,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <mutex>
 #include <new>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <imgui.h>
@@ -18,6 +21,8 @@
 
 #include "assets/Fonts.h"
 #include "assets/Model.h"
+#include "auth/Auth.h"
+#include "ui/controls/Controls.h"
 #include "render/Scene.h"
 #include "stub/StubProvider.h"
 #include "ui/AppState.h"
@@ -152,10 +157,46 @@ public:
     bool softwareRenderer() const override { return true; }
     float frameMs() const override { return lastMs; }
     void prefsChanged() override { ++prefsChanges; }
+    void signIn() override { ++signIns; }
+    void cancelSignIn() override { ++cancels; }
+    void signOut() override { ++signOuts; }
+    int signIns = 0, cancels = 0, signOuts = 0;
     std::string importPath;
     float lastMs = 0;
     int prefsChanges = 0;
 };
+
+// Anmeldedienst als Attrappe: beantwortet /auth/start und /auth/poll nach Skript, ohne Netzwerk.
+class FakeTransport final : public auth::Transport {
+public:
+    auth::HttpResponse postJson(const std::string& path, const std::string& body) override {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (path == "/auth/start") return start;
+        ++polls;
+        lastPollBody = body;
+        return onPoll ? onPoll(polls) : auth::HttpResponse{};
+    }
+    bool openBrowser(const std::string& url) override {
+        std::lock_guard<std::mutex> lock(mutex);
+        opened = url;
+        return browserOk;
+    }
+    std::mutex mutex;
+    auth::HttpResponse start;
+    std::function<auth::HttpResponse(int)> onPoll;
+    std::string opened, lastPollBody;
+    int polls = 0;
+    bool browserOk = true;
+};
+
+auth::Status waitFor(auth::Session& session, auth::Phase a, auth::Phase b) {
+    for (int i = 0; i < 2000; ++i) {
+        const auth::Status s = session.status();
+        if (s.phase == a || s.phase == b) return s;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return session.status();
+}
 
 // Zeichnet ImDrawData in ein RGBA-Bild. Texturen: Atlas (ImTextureData) oder der Software-Viewport.
 void rasterize(const ImDrawData* dd, Image& out, const SoftViewport* viewport) {
@@ -512,6 +553,122 @@ int main(int argc, char** argv) {
     h.state.modelHead = h.model.head;
     h.state.prefs.activeSlot = "Standard";
 
+    // Vorgabe ist Englisch. Die übrigen Prüfungen laufen wie bisher auf Deutsch und angemeldet.
+    h.check(core::language() == core::Lang::En && cfg::Prefs{}.language == 1, "Standardsprache ist Englisch");
+    h.check(h.state.auth.phase == ui::AuthPhase::SignedOut, "Ohne Anmeldung startet die UI abgemeldet");
+
+    // ---- Anmeldeschirm: sperrt die Shell, bis ein Profil vorliegt.
+    {
+        h.frames(10);
+        h.shot("00_anmeldung_englisch");
+        std::set<ImGuiID> stops;
+        for (int i = 0; i < 12; ++i) {
+            h.key(ImGuiKey_Tab);
+            stops.insert(h.ui.focus.current());
+        }
+        h.check(stops.size() == 2 && stops.count(0) == 0, "Abgemeldet: nur Sprachschalter und Anmelden erreichbar");
+        h.ui.focus.clear();
+        h.key(ImGuiKey_F6);
+        h.check(h.state.tab == 0, "Abgemeldet: Hotkeys wirkungslos");
+        h.click(800, 500);
+        h.click(60, 44);
+        h.check(h.state.tab == 0 && !h.state.dirty, "Abgemeldet: Topbar und Raster nicht bedienbar");
+        h.ui.focus.set(h.ui.id("login.start"), true);
+        h.key(ImGuiKey_Enter);
+        h.check(h.services.signIns == 1, "Anmelden-Knopf startet die Anmeldung");
+        h.state.auth.phase = ui::AuthPhase::Waiting;
+        h.frames(10);
+        h.shot("00_anmeldung_wartet");
+        h.key(ImGuiKey_Enter);
+        h.check(h.services.signIns == 1, "Während des Wartens startet keine zweite Anmeldung");
+        h.ui.focus.set(h.ui.id("login.cancel"), true);
+        h.key(ImGuiKey_Enter);
+        h.check(h.services.cancels == 1, "Abbrechen verwirft die laufende Anmeldung");
+        h.state.auth.phase = ui::AuthPhase::Failed;
+        h.state.auth.error = core::S::LoginErrNetwork;
+        h.frames(10);
+        h.shot("00_anmeldung_fehler");
+        h.ui.focus.set(h.ui.id("login.language"), true);
+        const int changes = h.services.prefsChanges;
+        h.key(ImGuiKey_RightArrow);
+        h.check(h.state.prefs.language == 0 && h.services.prefsChanges == changes + 1, "Sprachschalter im Anmeldeschirm: Pfeil rechts wählt Deutsch");
+        core::setLanguage(core::Lang::De);
+        h.frames(10);
+        h.shot("00_anmeldung_deutsch");
+        h.ui.focus.clear();
+        h.state.auth = ui::AuthView{};
+        h.state.auth.phase = ui::AuthPhase::SignedIn;
+        std::snprintf(h.state.auth.name, sizeof(h.state.auth.name), "Test Nutzer");
+        std::snprintf(h.state.auth.initials, sizeof(h.state.auth.initials), "%s", auth::initials("Test Nutzer").c_str());
+        h.frames(10);
+    }
+
+    // ---- Anmeldeablauf gegen eine Attrappe des Dienstes.
+    {
+        const std::string origin = "https://auth.example";
+        const std::string sid(64, 'a'), tok(64, 'b');
+        const std::string startOk = "{\"sessionId\":\"" + sid + "\",\"pollToken\":\"" + tok + "\",\"authorizationUrl\":\"" + origin + "/auth/authorize?state=" + sid + "\",\"expiresIn\":600,\"pollInterval\":2}";
+        const std::string profile = "{\"status\":\"complete\",\"profile\":{\"id\":\"123456789012345678\",\"username\":\"tester\",\"displayName\":\"Test Nutzer\",\"avatarUrl\":\"\"}}";
+        auth::Options fast;
+        fast.timeScale = 0.001;
+        {
+            auto t = std::make_shared<FakeTransport>();
+            t->start = {201, startOk};
+            t->onPoll = [&](int n) { return n < 3 ? auth::HttpResponse{200, "{\"status\":\"pending\"}"} : auth::HttpResponse{200, profile}; };
+            auth::Session session(t, origin, fast);
+            h.check(session.status().phase == auth::Phase::SignedOut, "Anmeldung: Startzustand abgemeldet");
+            session.start();
+            const auth::Status s = waitFor(session, auth::Phase::SignedIn, auth::Phase::Failed);
+            h.check(s.phase == auth::Phase::SignedIn && s.userId == "123456789012345678" && s.username == "tester" && s.displayName == "Test Nutzer", "Anmeldung: Profil nach drei Abfragen übernommen");
+            h.check(t->opened == origin + "/auth/authorize?state=" + sid, "Anmeldung: Browser öffnet nur die eigene Anmeldeseite");
+            h.check(t->lastPollBody.find(sid) != std::string::npos && t->lastPollBody.find(tok) != std::string::npos, "Anmeldung: Abfrage trägt Sitzung und Token");
+            session.signOut();
+            h.check(session.status().phase == auth::Phase::SignedOut && session.status().userId.empty(), "Abmelden verwirft das Profil");
+        }
+        const auto failsWith = [&](auth::HttpResponse start, std::function<auth::HttpResponse(int)> poll, bool browserOk) {
+            auto t = std::make_shared<FakeTransport>();
+            t->start = std::move(start);
+            t->onPoll = std::move(poll);
+            t->browserOk = browserOk;
+            auth::Session session(t, origin, fast);
+            session.start();
+            const auth::Status s = waitFor(session, auth::Phase::SignedIn, auth::Phase::Failed);
+            return s.phase == auth::Phase::Failed ? s.error : auth::Error::None;
+        };
+        h.check(failsWith({0, ""}, nullptr, true) == auth::Error::Network, "Anmeldung: Dienst nicht erreichbar");
+        h.check(failsWith({503, "{}"}, nullptr, true) == auth::Error::NotConfigured, "Anmeldung: Dienst ohne Client Secret gemeldet");
+        h.check(failsWith({429, "{}"}, nullptr, true) == auth::Error::RateLimited, "Anmeldung: Ratenbegrenzung gemeldet");
+        const std::string foreign = "{\"sessionId\":\"" + sid + "\",\"pollToken\":\"" + tok + "\",\"authorizationUrl\":\"https://evil.example/auth/authorize?state=" + sid + "\"}";
+        {
+            auto t = std::make_shared<FakeTransport>();
+            t->start = {201, foreign};
+            auth::Session session(t, origin, fast);
+            session.start();
+            const auth::Status s = waitFor(session, auth::Phase::SignedIn, auth::Phase::Failed);
+            h.check(s.phase == auth::Phase::Failed && s.error == auth::Error::Protocol && t->opened.empty(), "Anmeldung: fremde Adresse wird nicht geöffnet");
+        }
+        h.check(failsWith({201, "kein json"}, nullptr, true) == auth::Error::Protocol, "Anmeldung: defekte Antwort abgelehnt");
+        h.check(failsWith({201, startOk}, nullptr, false) == auth::Error::Browser, "Anmeldung: Browserstart fehlgeschlagen");
+        h.check(failsWith({201, startOk}, [](int) { return auth::HttpResponse{200, "{\"status\":\"denied\"}"}; }, true) == auth::Error::Denied, "Anmeldung: Abbruch bei Discord");
+        h.check(failsWith({201, startOk}, [](int) { return auth::HttpResponse{410, "{\"status\":\"expired\"}"}; }, true) == auth::Error::Expired, "Anmeldung: abgelaufene Sitzung");
+        h.check(failsWith({201, startOk}, [](int) { return auth::HttpResponse{403, "{\"status\":\"forbidden\"}"}; }, true) == auth::Error::Protocol, "Anmeldung: falsches Token abgelehnt");
+        h.check(failsWith({201, startOk}, [](int) { return auth::HttpResponse{200, "{\"status\":\"complete\",\"profile\":{\"id\":\"abc\",\"username\":\"x\"}}"}; }, true) == auth::Error::Protocol,
+                "Anmeldung: Profil ohne gültige ID abgelehnt");
+        h.check(failsWith({201, startOk}, [](int) { return auth::HttpResponse{}; }, true) == auth::Error::Network, "Anmeldung: Verbindungsabbruch beim Abfragen");
+        {
+            auto t = std::make_shared<FakeTransport>();
+            t->start = {201, startOk};
+            t->onPoll = [](int) { return auth::HttpResponse{200, "{\"status\":\"pending\"}"}; };
+            auth::Session session(t, origin, fast);
+            session.start();
+            waitFor(session, auth::Phase::Waiting, auth::Phase::Failed);
+            session.cancel();
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            h.check(session.status().phase == auth::Phase::SignedOut, "Anmeldung: Abbrechen bleibt abgemeldet, kein spätes Ergebnis");
+        }
+        h.check(auth::initials("Test Nutzer") == "TN" && auth::initials("x_y.z") == "XY" && auth::initials("") == "?" && auth::initials("\xD0\x92\xD1\x8B") == "\xD0\x92", "Initialen aus dem Anzeigenamen");
+    }
+
     // Acht Tabs, jede Option genau einmal, in genau einem Tab.
     {
         std::set<size_t> offsets;
@@ -575,6 +732,8 @@ int main(int argc, char** argv) {
     h.check(h.state.profile.distance == d0 + 10.0f, "Distanz in der Topbar: Pfeil rechts = +10 m");
     h.key(ImGuiKey_Tab);  // Zahlenfeld
     h.key(ImGuiKey_Tab);  // Suche
+    h.key(ImGuiKey_Tab);  // Sprachschalter
+    h.key(ImGuiKey_Tab);  // Abmelden
     h.key(ImGuiKey_Tab);  // Avatar
     h.key(ImGuiKey_Tab);  // Boxes
     const int sparksOff = h.ui.particles.alive();
@@ -665,6 +824,27 @@ int main(int argc, char** argv) {
     h.key(ImGuiKey_Escape);
     h.frames(20);
     h.check(h.slots->slots().size() == slotsBefore, "Esc im Löschmodal bricht ab, nichts gelöscht");
+
+    // ---- Topbar: Sprachschalter und Abmelden
+    {
+        h.state.tab = 0;
+        h.frames(10);
+        const int changes = h.services.prefsChanges;
+        h.ui.focus.set(h.ui.id("language"), true);
+        h.key(ImGuiKey_LeftArrow);
+        h.check(h.state.prefs.language == 1 && h.services.prefsChanges == changes + 1, "Sprachschalter in der Topbar: Pfeil links wählt Englisch");
+        core::setLanguage(core::Lang::En);
+        h.frames(20);
+        h.shot("19_spieler_englisch");
+        h.key(ImGuiKey_Enter);
+        h.check(h.state.prefs.language == 0, "Sprachschalter: Enter wechselt zurück auf Deutsch");
+        core::setLanguage(core::Lang::De);
+        h.ui.focus.set(h.ui.id("signout"), true);
+        h.key(ImGuiKey_Enter);
+        h.check(h.services.signOuts == 1, "Abmelden in der Topbar");
+        h.ui.focus.clear();
+        h.frames(10);
+    }
 
     // ---- Skalierung, Mindestgröße, Hochkontrast
     h.state.tab = 0;

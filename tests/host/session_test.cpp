@@ -72,7 +72,7 @@ int main() {
         if (init == nullptr) return 1;
         check((*init)["profile"]["distance"] == 350.0 && (*init)["profile"]["players"]["boxes"] == true, "init enthält das Profil als Objekt");
         check((*init)["prefs"]["accentColor"] == "#FF3355" && (*init)["prefs"]["blurStrength"] == 0.6 && (*init)["prefs"]["menuCentered"] == true, "init enthält die Einstellungen");
-        check((*init)["slots"].size() == 1 && (*init)["slots"][0]["name"] == "Standard" && (*init)["slots"][0]["status"] == "SlotValid" && (*init)["activeSlot"] == "Standard", "ohne Slots wird der Standard-Slot angelegt und ist aktiv");
+        check((*init)["slots"].size() == 1 && (*init)["slots"][0]["name"] == "Default" && (*init)["slots"][0]["status"] == "SlotValid" && (*init)["activeSlot"] == "Default", "ohne Slots wird der Standard-Slot angelegt und ist aktiv");
         check((*init)["user"]["name"] == "Operator 01" && (*init)["user"]["role"] == "RoleAdmin" && (*init)["stats"].size() == 6 && (*init)["stats"][0][0] == "StatSessions", "init enthält Nutzer und Kennzahlen mit Text-IDs");
         check((*init)["system"]["adapter"] == "Testadapter" && (*init)["system"]["model"] == "operator.glb" && (*init)["system"]["maps"].size() == 8 && (*init)["system"]["maps"][0] == "Chernarus+", "init enthält Systemdaten und Karten");
         check(!(*init)["system"].contains("loot") && (*init)["profile"]["loot"]["items"].is_array() && (*init)["profile"]["loot"]["items"].empty(), "init: Gegenstände kommen aus assets/data/items.json, das Profil trägt nur die Auswahl");
@@ -189,13 +189,13 @@ int main() {
         shell.openPath = "";
         check(send(session, {{"type", "import"}}).empty(), "abgebrochener Import tut nichts");
         const fs::path external = dir / "extern.json";
-        fs::copy_file(dir / "slots" / "Standard.json", external);
+        fs::copy_file(dir / "slots" / "Default.json", external);
         shell.openPath = external.string();
         out = send(session, {{"type", "import"}});
         check((*find(out, "notice"))["text"] == "NoticeImported" && (*find(out, "slots"))["slots"].size() >= 3, "Import übernimmt eine Datei als neuen Slot");
         shell.savePath = (dir / "export.json").string();
-        out = send(session, {{"type", "export"}, {"name", "Standard"}});
-        check((*find(out, "notice"))["text"] == "NoticeExported" && fs::exists(dir / "export.json") && shell.suggestedName == "Standard.json", "Export schreibt die Datei");
+        out = send(session, {{"type", "export"}, {"name", "Default"}});
+        check((*find(out, "notice"))["text"] == "NoticeExported" && fs::exists(dir / "export.json") && shell.suggestedName == "Default.json", "Export schreibt die Datei");
         send(session, {{"type", "openProfile"}});
         check(shell.opened == (dir / "slots").string(), "Profil öffnen zeigt den Slot-Ordner");
 

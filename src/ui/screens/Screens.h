@@ -80,6 +80,12 @@ private:
     char name_[48] = "";
 };
 
+// Anmeldeschirm: einzige Ansicht, solange niemand angemeldet ist.
+class LoginScreen {
+public:
+    void draw(Ui& ui, AppState& state, ImVec2 display);
+};
+
 // Rahmen: Topbar mit Breadcrumb, Icon-Tabs, globaler Distanz, Suche und Avatar; darunter Raster und Rechts-Panel.
 class Shell {
 public:
@@ -95,6 +101,7 @@ private:
     AimTab aim_;
     MiscTab misc_;
     ConfigTab config_;
+    LoginScreen login_;
     bool reserved_ = false;
     int lastTab_ = -1;        // für den Seitenübergang
     double tabSince_ = 0.0;

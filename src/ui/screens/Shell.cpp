@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ui/controls/Controls.h"
 #include "ui/screens/Screens.h"
 
 namespace ui {
@@ -130,7 +131,11 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
 
     // Suchfeld über alle Tabs.
     const ImGuiID searchId = ui.id("search");
-    const ImRect field(area.Min.x - ui.px(16) - ui.px(220), midY - ui.px(14), area.Min.x - ui.px(16), midY + ui.px(14));
+    // Zwischen Suche und Avatar: Sprachschalter (Flaggen) und Abmelden.
+    const ImVec2 langSize = LangSwitch::size(ui);
+    const ImRect signOut(area.Min.x - ui.px(8) - ui.px(28), midY - ui.px(14), area.Min.x - ui.px(8), midY + ui.px(14));
+    const ImRect lang(signOut.Min.x - ui.px(8) - langSize.x, midY - ImFloor(langSize.y * 0.5f), signOut.Min.x - ui.px(8), midY - ImFloor(langSize.y * 0.5f) + langSize.y);
+    const ImRect field(lang.Min.x - ui.px(12) - ui.px(220), midY - ui.px(14), lang.Min.x - ui.px(12), midY + ui.px(14));
 
     // Globale Distanz: Regler mit Kerben, Zahlenfeld mit Einheit. 50-1200 m, Rastung 10.
     {
@@ -157,14 +162,20 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
     }
     searchResults(ui, state, field, searchFocused);
 
+    if (LangSwitch(ui, ui.id("language")).tip(tr(S::Language)).draw(lang, state.prefs.language)) state.services->prefsChanged();
+    if (Button(ui, ui.id("signout")).kind(Button::Kind::Ghost).icon(Icon::Logout).tip(tr(S::SignOut)).draw(signOut, nullptr)) state.services->signOut();
+
+    // Name und Initialen kommen aus dem angemeldeten Profil.
+    const char* shownName = state.auth.name[0] ? state.auth.name : profile.name;
+    const char* shownInitials = state.auth.initials[0] ? state.auth.initials : profile.initials;
     const Hit h = ui.hit(avatarId, area);
-    ui.tooltip(avatarId, h, area, profile.name);
+    ui.tooltip(avatarId, h, area, shownName);
     if (h.activated) state.tab = static_cast<int>(Tab::Config);
     const float hov = ui.anim(avatarId, h.hovered ? 1.0f : 0.0f, t.animFast);
     const ImVec2 center(cx, r.Min.y + ui.px(6) + ui.px(13));
     ui.dl->AddCircleFilled(center, ui.px(13), ui.col(t.cardHigh), 32);
     ui.dl->AddCircle(center, ui.px(13) - 0.5f, ui.col(Ui::mix(t.hairlineActive, t.text, hov)), 32, ImMax(1.0f, ui.px(1)));
-    ui.textIn(ImRect(cx - ui.px(13), center.y - ui.px(13), cx + ui.px(13), center.y + ui.px(13)), Align::Center, t.text, Font::Small, profile.initials);
+    ui.textIn(ImRect(cx - ui.px(13), center.y - ui.px(13), cx + ui.px(13), center.y + ui.px(13)), Align::Center, t.text, Font::Small, shownInitials);
     const ImRect badge(cx - ui.px(24), r.Max.y - ui.px(6) - ui.px(14), cx + ui.px(24), r.Max.y - ui.px(6));
     ui.frameCtl(badge, t.hairlineActive);
     ui.textIn(badge, Align::Center, t.textMuted, Font::Small, tr(roleName));
@@ -232,6 +243,14 @@ void Shell::draw(Ui& ui, AppState& state) {
         ui.dl->IdxBuffer.reserve(65536);
         ui.dl->CmdBuffer.reserve(64);
         reserved_ = true;
+    }
+    if (state.auth.phase != AuthPhase::SignedIn) {
+        // Ohne Anmeldung gibt es nur den Anmeldeschirm: keine Tabs, keine Hotkeys, keine Daten.
+        login_.draw(ui, state, display);
+        if (ui.layers.escUnhandled()) ui.focus.clear();
+        ImGui::End();
+        if (state.prefs.grain) ui.fx.grain(ImGui::GetForegroundDrawList(), ImVec2(0, 0), display, t.grainOpacity);
+        return;
     }
     hotkeys(ui, state);
 

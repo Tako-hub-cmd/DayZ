@@ -293,4 +293,13 @@ private:
 
 void emptyState(Ui& ui, const ImRect& area, Icon icon, const char* title, const char* text);
 
+// Sprachschalter: zwei Flaggen nebeneinander (USA = Englisch, Deutschland = Deutsch), die aktive ist umrandet.
+// Tastatur: Leertaste/Enter wechselt, Pfeil links = Englisch, Pfeil rechts = Deutsch.
+class LangSwitch : public Control<LangSwitch> {
+public:
+    using Control::Control;
+    static ImVec2 size(const Ui& ui) { return ImVec2(ui.px(64), ui.px(22)); }
+    bool draw(const ImRect& r, int& language);  // 0 Deutsch, 1 Englisch, wie cfg::Prefs::language
+};
+
 }  // namespace ui
