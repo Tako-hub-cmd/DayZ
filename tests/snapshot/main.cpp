@@ -345,6 +345,20 @@ struct Harness {
     }
 };
 
+// Sucht die Mitte eines Tab-Icons über das Verhalten: Klick, bis der Tab wechselt. Kennt keine Layoutmaße.
+ImVec2 findTabIcon(Harness& h, int index) {
+    const int other = index == 0 ? 1 : 0;
+    for (float y = 20; y <= 84; y += 8) {
+        for (float x = 100; x <= 900; x += 8) {
+            h.state.tab = other;
+            h.frame();
+            h.click(x, y);
+            if (h.state.tab == index) return ImVec2(x + 8, y);
+        }
+    }
+    return ImVec2(-1, -1);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -427,7 +441,7 @@ int main(int argc, char** argv) {
     h.state.modelHead = h.model.head;
     h.state.prefs.activeSlot = "Standard";
 
-    // Sechs Tabs, jede Option genau einmal, in genau einem Tab.
+    // Acht Tabs, jede Option genau einmal, in genau einem Tab.
     {
         std::set<size_t> offsets;
         std::set<std::pair<int, int>> labels;
@@ -445,12 +459,13 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        std::printf("       %d Optionen in 5 Tabs, dazu der Tab Konfiguration\n", options);
-        h.check(ui::kTabCount == 6 && unique, "Sechs Tabs; kein Wert und kein Label doppelt oder im falschen Tab");
+        std::printf("       %d Optionen in 5 Tabs, dazu Zielen, Sonstiges und Konfiguration\n", options);
+        h.check(ui::kTabCount == 8 && unique, "Acht Tabs; kein Wert und kein Label doppelt oder im falschen Tab");
     }
 
     // Jeder Tab: Bild, Tab-Reihenfolge, Allokationen, CPU-Zeit.
-    static const char* const names[6] = {"01_spieler", "02_infizierte", "03_loot", "04_welt", "05_radar", "06_konfiguration"};
+    static const char* const names[8] = {"01_spieler", "02_infizierte", "03_loot", "04_welt", "05_zielen", "06_radar", "07_sonstiges", "08_konfiguration"};
+    static_assert(ui::kTabCount == 8);
     double worst = 0;
     long long allocs = 0;
     bool tabOrderOk = true;
@@ -474,8 +489,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 120; ++i) worst = std::max(worst, h.frame());
         allocs += g_allocations - before;
     }
-    h.check(tabOrderOk, "Tab-Reihenfolge in allen sechs Tabs vollständig, ohne Dopplung, zyklisch");
-    std::printf("       UI-Aufbau: Maximum %.3f ms, Allokationen in 6 x 120 Frames: %lld\n", worst, allocs);
+    h.check(tabOrderOk, "Tab-Reihenfolge in allen acht Tabs vollständig, ohne Dopplung, zyklisch");
+    std::printf("       UI-Aufbau: Maximum %.3f ms, Allokationen in 8 x 120 Frames: %lld\n", worst, allocs);
     h.check(allocs == 0, "Keine Allokation im Frame-Pfad der UI (alle Tabs)");
     h.check(worst < 16.0, "UI-Aufbau unter 16 ms (nur CPU-Anteil der UI)");
 
@@ -597,6 +612,30 @@ int main(int argc, char** argv) {
     const float v0 = h.ui.anim(4242, 0.0f, 160.0f);
     const float v1 = h.ui.anim(4242, 1.0f, 160.0f);
     h.check(v0 == 0.0f && v1 == 1.0f, "Bewegung reduzieren: Animation springt direkt zum Ziel");
+
+    // Hotkey bei offenem Tooltip über einem Tab-Icon.
+    h.ui.reduceMotion = false;
+    {
+        h.state.tab = 0;
+        h.frames(10);
+        const ImVec2 icon0 = findTabIcon(h, 0);
+        h.check(icon0.x > 0, "Tab-Icon 1 per Klick gefunden");
+        h.state.tab = 0;
+        h.mouseMove(icon0.x, icon0.y);
+        h.frames(90);
+        h.key(ImGuiKey_F6);
+        h.check(h.state.tab == 1, "F6 wechselt den Tab auch bei offenem Tooltip");
+        h.mouseMove(800, 600);
+        // Nach einem Klick auf ein Tab-Icon haben die Icon-Tabs den Fokus.
+        h.click(icon0.x, icon0.y);
+        ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // Zeiger verlässt das Fenster
+        h.frames(60);
+        h.key(ImGuiKey_F6);
+        h.check(h.state.tab == 1, "F6 wechselt den Tab, wenn die Icon-Tabs den Fokus haben");
+        h.key(ImGuiKey_F4);
+        h.check(h.state.tab == 0, "F4 wechselt zurück");
+        h.mouseMove(800, 600);
+    }
 
     std::printf("\n%s (%d Fehler)\n", h.failures == 0 ? "ALLE PRÜFUNGEN BESTANDEN" : "PRÜFUNGEN FEHLGESCHLAGEN", h.failures);
     h.ui.fx.release();
