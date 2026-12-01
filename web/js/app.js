@@ -17,7 +17,7 @@ const overlay = document.getElementById('overlay'), topbar = document.getElement
 const particles = createParticles(document.getElementById('embers'));
 const app = {
     tab: 'players', group: {}, slots: [], activeSlot: '', selectedSlot: '', user: null, stats: [], visible: true, position: null,
-    system: { adapter: '', frameMs: 0, version: '', maps: [], loot: [], model: 'operator.glb' },
+    system: { adapter: '', frameMs: 0, version: '', maps: [], loot: [], model: 'character.glb' },
     live: [], topLive: [], preview: null, modal: null,
 };
 
@@ -57,7 +57,7 @@ const previewDeps = {
     loot: lootStats,
     slot: () => app.slots.find((s) => s.name === app.selectedSlot) ?? app.slots.find((s) => s.name === app.activeSlot) ?? null,
     activeSlot: () => app.activeSlot,
-    modelUrl: () => `../assets/models/${app.system.model ?? 'operator.glb'}`,
+    modelUrl: () => `../assets/models/${app.system.model || 'character.glb'}`,
     redraw: () => app.preview?.update(),
 };
 
@@ -515,7 +515,7 @@ function receive(message) {
 }
 
 const bridge = createBridge(receive);
-window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings };
+window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl };
 
 store.subscribe((change) => {
     if (change.origin === 'ui' && change.path !== '*') bridge.send({ type: 'set', store: change.store, path: change.path, value: change.value });

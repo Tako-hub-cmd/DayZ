@@ -367,6 +367,52 @@ test('Host-Nachricht "init" ersetzt Profil und Einstellungen', async () => {
     await page.close();
 });
 
+test('Vorschau lädt das eigene Modell mit Farben; ohne Knochen werden die Gelenke geschätzt', async () => {
+    const page = await open();
+    await settle(page, 600);
+    const model = await page.evaluate(async () => {
+        const { loadGlb } = await import('./js/glb.js');
+        const own = await loadGlb('../assets/models/character.glb'), fallback = await loadGlb('../assets/models/operator.glb');
+        const lit = (() => {  // zeichnet die Vorschau etwas Farbiges?
+            const gl = document.querySelector('.stage-gl');
+            const probe = document.createElement('canvas');
+            probe.width = gl.width;
+            probe.height = gl.height;
+            const ctx = probe.getContext('2d');
+            ctx.drawImage(gl, 0, 0);
+            const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
+            let count = 0;
+            for (let i = 3; i < data.length; i += 4) count += data[i] > 0 ? 1 : 0;
+            return count;
+        })();
+        return {
+            points: own.positions.length / 3, triangles: own.indices.length / 3, colors: own.colors ? own.colors.length / 3 : 0, estimated: own.estimated,
+            height: own.max[1] - own.min[1], joints: own.joints, floor: own.floor, fallbackFloor: fallback.floor, maxColor: own.colors ? Math.max(...own.colors) : 0,
+            fallbackColors: fallback.colors, fallbackEstimated: fallback.estimated, used: window.nexus.modelUrl(), lit,
+        };
+    });
+    assert.equal(model.points, 4423);
+    assert.equal(model.triangles, 8862);
+    assert.equal(model.colors, 4423, 'Farben an jedem Punkt');
+    assert.ok(model.maxColor > 0.5 && model.maxColor <= 1, 'Farben liegen in 0..1');
+    assert.equal(model.estimated, true);
+    assert.ok(Math.abs(model.height - 1.8) < 0.01, `Höhe ${model.height}`);
+    // Das Modell steht auf einem Sockel (untere 30 %): Füße und Box beginnen darüber, nicht am Boden.
+    const j = model.joints;
+    assert.ok(Math.abs(model.floor - 0.54) < 0.08, `Sockel erkannt, Oberkante bei ${model.floor}`);
+    assert.equal(model.fallbackFloor, 0, 'Modell ohne Sockel: Boden bei 0');
+    assert.ok(j.head[1] > 1.55 && j.head[1] < 1.8, `Kopf oben (${j.head[1]})`);
+    assert.ok(j.l_foot[1] >= model.floor && j.l_foot[1] < model.floor + 0.15 && j.r_foot[1] < model.floor + 0.15, 'Füße stehen auf dem Sockel');
+    assert.ok(j.head[1] > j.neck[1] && j.neck[1] > j.chest[1] && j.chest[1] > j.hips[1] && j.hips[1] > j.l_knee[1] && j.l_knee[1] > j.l_foot[1], 'Reihenfolge von Kopf bis Fuß');
+    assert.ok(j.l_shoulder[0] > j.r_shoulder[0] && j.l_foot[0] > j.r_foot[0] && j.l_knee[0] > j.r_knee[0], 'linke Seite links, rechte rechts');
+    for (const [name, [x, , z]] of Object.entries(j)) assert.ok(Math.abs(x) < 0.45 && Math.abs(z) < 0.45, `${name} liegt im Körper`);
+    assert.equal(model.fallbackColors, null);
+    assert.equal(model.fallbackEstimated, false);
+    assert.ok(model.used.endsWith('character.glb'), `verwendet ${model.used}`);
+    assert.ok(model.lit > 2000, `Vorschau zeichnet das Modell (${model.lit} Pixel)`);
+    await page.close();
+});
+
 test('Bilder aller Tabs (1920 x 1080) und der Mindestgröße', async () => {
     const page = await open();
     await settle(page, 900);

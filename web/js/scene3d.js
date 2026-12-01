@@ -1,16 +1,16 @@
 // Kleiner WebGL-Renderer für die Modellvorschau: flach schattiert, Rand in der Akzentfarbe, drehbar.
 import { multiply } from './glb.js';
 
-const VERTEX = `attribute vec3 position; uniform mat4 mvp, mv; varying vec3 view;
-void main() { view = (mv * vec4(position, 1.0)).xyz; gl_Position = mvp * vec4(position, 1.0); }`;
+const VERTEX = `attribute vec3 position, color; uniform mat4 mvp, mv; varying vec3 view, tint;
+void main() { view = (mv * vec4(position, 1.0)).xyz; tint = color; gl_Position = mvp * vec4(position, 1.0); }`;
 const FRAGMENT = `#extension GL_OES_standard_derivatives : enable
-precision mediump float; varying vec3 view; uniform vec3 base, rim; uniform float dim;
+precision mediump float; varying vec3 view, tint; uniform vec3 base, rim; uniform float dim;
 void main() {
     vec3 n = normalize(cross(dFdx(view), dFdy(view)));
     if (n.z < 0.0) n = -n;  // zur Kamera drehen, unabhängig von der Umlaufrichtung der Dreiecke
     float light = 0.45 + 0.55 * clamp(dot(n, normalize(vec3(0.4, 0.7, 0.6))), 0.0, 1.0);
     float edge = pow(1.0 - clamp(abs(dot(n, normalize(-view))), 0.0, 1.0), 2.4);
-    gl_FragColor = vec4((base * light + rim * edge * 0.9) * dim, 1.0);
+    gl_FragColor = vec4((base * tint * light + rim * edge * 0.9) * dim, 1.0);
 }`;
 
 function perspective(fovY, aspect, near, far) {
@@ -19,7 +19,7 @@ function perspective(fovY, aspect, near, far) {
 }
 
 export function createScene(canvas, model) {
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl || !gl.getExtension('OES_standard_derivatives')) return null;
     const wide = model.positions.length / 3 > 65535;
     if (wide && !gl.getExtension('OES_element_index_uint')) return null;
@@ -43,6 +43,16 @@ export function createScene(canvas, model) {
     const attribute = gl.getAttribLocation(program, 'position');
     gl.enableVertexAttribArray(attribute);
     gl.vertexAttribPointer(attribute, 3, gl.FLOAT, false, 0, 0);
+    // Farben an den Punkten, falls das Modell welche hat; sonst Weiß, dann bestimmt allein die Grundfarbe.
+    const tint = gl.getAttribLocation(program, 'color');
+    if (model.colors) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, model.colors, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(tint);
+        gl.vertexAttribPointer(tint, 3, gl.FLOAT, false, 0, 0);
+    } else {
+        gl.vertexAttrib3f(tint, 1, 1, 1);
+    }
     gl.enable(gl.DEPTH_TEST);
     const uniform = (name) => gl.getUniformLocation(program, name);
 
@@ -84,11 +94,12 @@ export function createScene(canvas, model) {
             const w = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
             return [((mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12]) / w * 0.5 + 0.5) * width, (1 - ((mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13]) / w * 0.5 + 0.5)) * height2];
         },
-        // Rechteck um die Figur auf dem Bildschirm; große Netze werden dafür ausgedünnt.
+        // Rechteck um die Figur auf dem Bildschirm (ohne Sockel); große Netze werden dafür ausgedünnt.
         bounds() {
             const p = model.positions, step = Math.max(1, Math.floor(p.length / 3 / 3000)) * 3;
             let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
             for (let i = 0; i < p.length; i += step) {
+                if (p[i + 1] < model.floor) continue;
                 const [x, y] = this.project([p[i], p[i + 1], p[i + 2]]);
                 x0 = Math.min(x0, x);
                 y0 = Math.min(y0, y);

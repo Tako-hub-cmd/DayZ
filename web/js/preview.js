@@ -115,7 +115,8 @@ function drawModel(deps, time, kind) {
     const accent = css('--accent'), profile = deps.profile();
     const beyond = kind !== 'aim' && profile.distance < TARGET_DISTANCE;
     const yaw = stage.yaw + (deps.motion() && !stage.dragging ? Math.sin(time / 2600) * 0.22 : 0);
-    stage.scene.render(yaw, { base: [0.34, 0.34, 0.42], rim: unit(accent).map((v) => v * (0.35 + glow())), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
+    // Eigene Farben des Modells werden etwas aufgehellt gezeigt; ohne Farben gilt ein neutraler Grauton.
+    stage.scene.render(yaw, { base: stage.model.colors ? [1.5, 1.5, 1.5] : [0.34, 0.34, 0.42], rim: unit(accent).map((v) => v * (0.35 + glow())), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
     const at = (name) => stage.scene.project(stage.model.joints[name]);
     const b = stage.scene.bounds();
     const frame = { x: b.x - 7, y: b.y - 7, w: b.w + 14, h: b.h + 14 };
