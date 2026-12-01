@@ -307,7 +307,16 @@ export const STRINGS = {
   "SlotNone": "kein Slot",
   "Quit": "Beenden",
   "QuitTitle": "Programm beenden?",
-  "QuitText": "Das Overlay wird geschlossen. Nicht gespeicherte Änderungen gehen verloren."
+  "QuitText": "Das Overlay wird geschlossen. Nicht gespeicherte Änderungen gehen verloren.",
+  "CardItems": "GEGENSTÄNDE",
+  "ItemSearch": "Gegenstand suchen",
+  "OnlyPicked": "Nur ausgewählte",
+  "ItemsActive": "aktiv",
+  "ItemsPicked": "einzeln gewählt",
+  "ItemsFull": "Höchstens 256 einzeln gewählte Gegenstände",
+  "ItemsLoading": "Liste wird geladen",
+  "NoItems": "Kein Gegenstand passt",
+  "ItemPickTip": "Klick wählt den Gegenstand einzeln aus, unabhängig von den Kategorien"
  },
  "en": {
   "Empty": "",
@@ -616,6 +625,15 @@ export const STRINGS = {
   "SlotNone": "no slot",
   "Quit": "Quit",
   "QuitTitle": "Quit the program?",
-  "QuitText": "The overlay will close. Unsaved changes are lost."
+  "QuitText": "The overlay will close. Unsaved changes are lost.",
+  "CardItems": "ITEMS",
+  "ItemSearch": "Search items",
+  "OnlyPicked": "Picked only",
+  "ItemsActive": "active",
+  "ItemsPicked": "picked",
+  "ItemsFull": "At most 256 picked items",
+  "ItemsLoading": "Loading list",
+  "NoItems": "No item matches",
+  "ItemPickTip": "Click picks the item individually, regardless of categories"
  }
 };

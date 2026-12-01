@@ -5,6 +5,7 @@ import { accentControl, button, chipsControl, closePopover, colorControl, dropdo
 import { clamp, h } from './dom.js';
 import { missingStrings, setLanguage, t } from './i18n.js';
 import { icon, logo } from './icons.js';
+import { createItemList, itemStats, items, loadItems } from './itemlist.js';
 import { createMock } from './mock.js';
 import { CONFIG_SEARCH, TABS } from './options.js';
 import { createParticles } from './particles.js';
@@ -17,48 +18,36 @@ const overlay = document.getElementById('overlay'), topbar = document.getElement
 const particles = createParticles(document.getElementById('embers'));
 const app = {
     tab: 'players', group: {}, slots: [], activeSlot: '', selectedSlot: '', user: null, stats: [], visible: true, position: null,
-    system: { adapter: '', frameMs: 0, version: '', maps: [], loot: [], model: '' },
+    system: { adapter: '', frameMs: 0, version: '', maps: [], model: '' },
     live: [], topLive: [], preview: null, modal: null,
 };
 
 const ctx = {
     get: (row) => store.get(row.store ?? 'profile', row.path),
     set: (row, value) => store.set(row.store ?? 'profile', row.path, value),
-    source: (name) => (name === 'maps' ? app.system.maps : name === 'lootCounts' ? lootStats().perCategory : []),
+    source: (name) => (name === 'maps' ? app.system.maps : name === 'lootCounts' ? itemStats(store.view('profile').loot).perCategory : []),
     sparks(el) {
         const r = el.getBoundingClientRect();
         particles.burst(r.right - 10, r.top + r.height / 2, 6);
     },
 };
 
-// Zähler und Trefferliste für den Loot-Tab: dieselben Filter wie im Profil.
-function lootStats() {
-    const loot = store.get('profile', 'loot'), distance = store.get('profile', 'distance');
-    const terms = (loot.filter ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    const perCategory = new Array(loot.categories.length).fill(0), hits = [];
-    for (const item of app.system.loot) {
-        if (item.tier < loot.minTier || item.value < loot.minValue || item.distance > distance) continue;
-        if (loot.conditionOnly && (item.condition === 'unknown' || item.condition === 'ruined')) continue;
-        if ((!loot.containers && item.inContainer) || (!loot.corpses && item.onCorpse)) continue;
-        const name = item.name.toLowerCase();
-        if (!terms.every((term) => (term.startsWith('-') ? term.length === 1 || !name.includes(term.slice(1)) : name.includes(term)))) continue;
-        ++perCategory[item.category];
-        if (loot.categories[item.category]) hits.push(item);
-    }
-    hits.sort((a, b) => a.distance - b.distance);
-    return { perCategory, hits: hits.length, shown: hits.slice(0, loot.maxHits) };
-}
-
 const previewDeps = {
     profile: () => store.view('profile'),
     motion: () => !store.get('prefs', 'reduceMotion'),
     visible: () => app.visible,
     tab: () => app.tab,
-    loot: lootStats,
     slot: () => app.slots.find((s) => s.name === app.selectedSlot) ?? app.slots.find((s) => s.name === app.activeSlot) ?? null,
     activeSlot: () => app.activeSlot,
     modelUrl: () => (app.system.model ? `../assets/models/${app.system.model}` : ''),  // leer: Knochenfigur statt Modell
     redraw: () => app.preview?.update(),
+};
+
+const itemDeps = {
+    loot: () => store.view('profile').loot,
+    language: () => (store.get('prefs', 'language') === 1 ? 'en' : 'de'),
+    pick: (list) => store.set('profile', 'loot.items', list),
+    warn: (text) => toast(text, 'warn'),
 };
 
 // ---------------------------------------------------------------- Kopfleiste
@@ -233,7 +222,8 @@ function renderWindow() {
     const columns = Array.from({ length: tab.columns }, () => h('div', { class: 'col' }));
     if (tab.custom === 'config') renderConfig(columns);
     else tab.cards.forEach((card, i) => columns[card.col].append(renderCard(tab, card, i)));
-    if (tab.preview) app.preview = createPreview(tab.preview, previewDeps);
+    if (tab.preview === 'items') app.preview = createItemList(itemDeps);
+    else if (tab.preview) app.preview = createPreview(tab.preview, previewDeps);
 
     win.replaceChildren(
         h('div', { class: 'win-title' },
@@ -525,7 +515,7 @@ function receive(message) {
 }
 
 const bridge = createBridge(receive);
-window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl, modelLoaded };
+window.nexus = { ready: false, store, sent: bridge.sent, receive, particles, missingStrings, modelUrl: previewDeps.modelUrl, modelLoaded, items };
 
 store.subscribe((change) => {
     if (change.origin === 'ui' && change.path !== '*') bridge.send({ type: 'set', store: change.store, path: change.path, value: change.value });
@@ -540,3 +530,4 @@ if (!bridge.hosted) {
     bridge.attachMock(await createMock(receive));
 }
 bridge.send({ type: 'ready' });
+loadItems('../assets/data/items.json').then(refresh);

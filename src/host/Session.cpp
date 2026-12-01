@@ -29,16 +29,6 @@ S loadFailure(cfg::LoadStatus status) {
     }
 }
 
-const char* conditionName(data::Condition condition) {
-    switch (condition) {
-        case data::Condition::Ruined: return "ruined";
-        case data::Condition::Damaged: return "damaged";
-        case data::Condition::Worn: return "worn";
-        case data::Condition::Pristine: return "pristine";
-        default: return "unknown";
-    }
-}
-
 const char* roleName(data::Role role) { return core::name(role == data::Role::Admin ? S::RoleAdmin : role == data::Role::Moderator ? S::RoleModerator : S::RoleUser); }
 
 // Setzt den Wert an einem punktgetrennten Pfad. Nur vorhandene Schlüssel und Listenplätze, nie neue.
@@ -100,12 +90,9 @@ struct Session::Impl {
         for (const cfg::SlotInfo& slot : s.slots_.slots())
             slotList.push_back({{"name", slot.name}, {"modified", slot.modified}, {"size", slot.size}, {"schema", slot.version}, {"status", slotStatus(slot.status)}});
         const data::Profile user = s.data_.profile();
-        json stats = json::array(), maps = json::array(), loot = json::array();
+        json stats = json::array(), maps = json::array();
         for (const data::Stat& stat : s.data_.stats()) stats.push_back({core::name(stat.label), stat.value});
         for (const data::MapInfo& map : s.data_.maps()) maps.push_back(map.name);
-        for (const data::LootItem& item : s.data_.lootItems())
-            loot.push_back({{"name", item.name}, {"category", item.category}, {"tier", item.tier}, {"distance", item.distanceM}, {"condition", conditionName(item.condition)},
-                            {"value", item.value}, {"inContainer", item.inContainer}, {"onCorpse", item.onCorpse}});
         push({{"type", "init"},
               {"profile", profileJson()},
               {"prefs", prefsJson()},
@@ -113,7 +100,7 @@ struct Session::Impl {
               {"activeSlot", s.prefs_.activeSlot},
               {"user", {{"name", user.name}, {"initials", user.initials}, {"id", user.id}, {"role", roleName(user.role)}, {"since", user.memberSince}}},
               {"stats", stats},
-              {"system", {{"adapter", s.system_.adapter}, {"version", s.system_.version}, {"model", s.system_.model}, {"frameMs", 0.0}, {"maps", maps}, {"loot", loot}}}});
+              {"system", {{"adapter", s.system_.adapter}, {"version", s.system_.version}, {"model", s.system_.model}, {"frameMs", 0.0}, {"maps", maps}}}});
     }
 
     void set(const json& m) {

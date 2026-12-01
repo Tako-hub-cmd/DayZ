@@ -349,7 +349,7 @@ const kv = (key, value, tone = '') => h('div', { class: 'kv' }, h('span', {}, ke
 
 export function createPreview(kind, deps) {
     let frame = 0, alive = true;
-    const titles = { model: 'CardPreview', aim: 'CardAimPreview', radar: 'CardRadarPreview', loot: 'NearestHits', scene: 'CardScene', slot: 'CardSlotDetails' };
+    const titles = { model: 'CardPreview', aim: 'CardAimPreview', radar: 'CardRadarPreview', scene: 'CardScene', slot: 'CardSlotDetails' };
     const body = h('div', { class: 'preview-body' });
     const el = h('aside', { class: 'preview card', dataset: { card: 'preview' } }, h('div', { class: 'card-head' }, h('span', { class: 'card-title' }, t(titles[kind]))), body);
     const is3d = kind === 'model' || kind === 'aim';
@@ -373,15 +373,7 @@ export function createPreview(kind, deps) {
     const list = () => {
         body.replaceChildren();
         const profile = deps.profile();
-        if (kind === 'loot') {
-            const { hits, shown } = deps.loot();
-            body.append(kv(t('MaxHits'), `${shown.length} / ${hits}`));
-            if (shown.length === 0) body.append(h('p', { class: 'empty' }, t('NoLootHits')));
-            for (const item of shown.slice(0, 9)) {
-                body.append(h('div', { class: 'hit' }, h('span', { class: `tier tier-${item.tier}` }, `T${item.tier}`), h('span', { class: 'hit-name' }, profile.loot.name ? item.name : '—'),
-                    profile.loot.showDistance ? h('span', { class: 'hit-dist' }, `${item.distance} m`) : null));
-            }
-        } else if (kind === 'scene') {
+        if (kind === 'scene') {
             const w = profile.world;
             const hours = Math.floor(w.timeOfDay), minutes = Math.round((w.timeOfDay - hours) * 60);
             body.append(h('div', { class: 'sky', style: `--day:${Math.max(0, Math.sin(((w.timeOfDay - 6) / 12) * Math.PI))};--fog:${w.fog / 100}` }, h('span', { class: 'sun' })),

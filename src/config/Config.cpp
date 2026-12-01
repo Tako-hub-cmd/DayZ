@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstddef>
 #include <cstdio>
 #include <ctime>
@@ -19,7 +20,8 @@ namespace fs = std::filesystem;
 
 fs::path toPath(const std::string& utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
-enum class Type { Bool, Int, Float, BoolArray, Color, Text };
+// TextList: bis zu count Bezeichner (Buchstaben, Ziffern, Unterstrich) mit höchstens max Zeichen, ohne Dopplung.
+enum class Type { Bool, Int, Float, BoolArray, Color, Text, TextList };
 
 // Eine Zeile je Schlüssel: Abschnitt ("" = Wurzel), Name, Typ, Grenzwerte, Lage im Profil.
 // Diese Tabelle ist die einzige Quelle für Lesen, Schreiben, Prüfen und das JSON-Schema.
@@ -83,6 +85,7 @@ const Field kFields[] = {
     F("loot", "corpses", Bool, 0, 1, loot.corpses, 1),
     F("loot", "filter", Text, 0, 63, loot.filter, 64),
     F("loot", "maxHits", Float, 10, 500, loot.maxHits, 1),
+    F("loot", "items", TextList, 1, kLootItemLength - 1, loot.items, kLootItemsMax),
 
     F("world", "grass", Bool, 0, 1, world.grass, 1),
     F("world", "timeOfDay", Float, 0, 24, world.timeOfDay, 1),
@@ -306,6 +309,22 @@ LoadResult readValue(const Field& f, const json& v, const std::string& where, Pr
             std::snprintf(&at<char>(p, f.offset), static_cast<size_t>(f.count), "%s", text.c_str());
             break;
         }
+        case Type::TextList: {
+            if (!v.is_array() || static_cast<int>(v.size()) > f.count) return fail(LoadStatus::Invalid, where);
+            const size_t width = static_cast<size_t>(f.max) + 1;
+            char* dst = &at<char>(p, f.offset);
+            std::memset(dst, 0, width * static_cast<size_t>(f.count));
+            for (size_t i = 0; i < v.size(); ++i) {
+                if (!v[i].is_string()) return fail(LoadStatus::Invalid, where);
+                const std::string text = v[i].get<std::string>();
+                if (text.empty() || text.size() >= width || text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+                    return fail(LoadStatus::Invalid, where);
+                for (size_t k = 0; k < i; ++k)
+                    if (text == dst + k * width) return fail(LoadStatus::Invalid, where);  // doppelt
+                std::memcpy(dst + i * width, text.c_str(), text.size());
+            }
+            break;
+        }
     }
     return {};
 }
@@ -357,6 +376,13 @@ json writeProfile(const Profile& p) {
             }
             case Type::Color: target = formatColor(at<Rgb>(p, f.offset)); break;
             case Type::Text: target = std::string(&at<char>(p, f.offset)); break;
+            case Type::TextList: {
+                target = json::array();
+                const size_t width = static_cast<size_t>(f.max) + 1;
+                const char* src = &at<char>(p, f.offset);
+                for (int i = 0; i < f.count && src[static_cast<size_t>(i) * width]; ++i) target.push_back(std::string(src + static_cast<size_t>(i) * width));
+                break;
+            }
         }
     }
     return j;
@@ -563,6 +589,10 @@ std::string profileSchemaJson() {
             case Type::BoolArray: def = {{"type", "array"}, {"items", {{"type", "boolean"}}}, {"minItems", f.count}, {"maxItems", f.count}}; break;
             case Type::Color: def = {{"type", "string"}, {"pattern", "^#[0-9A-Fa-f]{6}$"}}; break;
             case Type::Text: def = {{"type", "string"}, {"maxLength", f.count - 1}}; break;
+            case Type::TextList:
+                def = {{"type", "array"}, {"maxItems", f.count}, {"uniqueItems", true},
+                       {"items", {{"type", "string"}, {"pattern", "^[A-Za-z0-9_]+$"}, {"minLength", 1}, {"maxLength", static_cast<int>(f.max)}}}};
+                break;
         }
         if (f.section[0])
             properties[f.section]["properties"][f.key] = def;

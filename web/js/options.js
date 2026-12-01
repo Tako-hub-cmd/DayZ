@@ -55,7 +55,7 @@ export const TABS = [
         ],
     },
     {
-        id: 'loot', name: 'TabLoot', preview: 'loot', columns: 2,
+        id: 'loot', name: 'TabLoot', preview: 'items', columns: 2,
         cards: [
             { title: 'CardCategories', group: 'GroupCategories', col: 0, rows: [
                 { kind: 'master', label: 'AllCategories', path: 'loot.categories' },

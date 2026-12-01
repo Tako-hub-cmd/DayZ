@@ -75,7 +75,7 @@ int main() {
         check((*init)["slots"].size() == 1 && (*init)["slots"][0]["name"] == "Standard" && (*init)["slots"][0]["status"] == "SlotValid" && (*init)["activeSlot"] == "Standard", "ohne Slots wird der Standard-Slot angelegt und ist aktiv");
         check((*init)["user"]["name"] == "Operator 01" && (*init)["user"]["role"] == "RoleAdmin" && (*init)["stats"].size() == 6 && (*init)["stats"][0][0] == "StatSessions", "init enthält Nutzer und Kennzahlen mit Text-IDs");
         check((*init)["system"]["adapter"] == "Testadapter" && (*init)["system"]["model"] == "operator.glb" && (*init)["system"]["maps"].size() == 8 && (*init)["system"]["maps"][0] == "Chernarus+", "init enthält Systemdaten und Karten");
-        check((*init)["system"]["loot"].size() >= 20 && (*init)["system"]["loot"][0]["name"] == "M4-A1" && (*init)["system"]["loot"][0]["condition"] == "pristine" && (*init)["system"]["loot"][0]["distance"] == 184.0, "init enthält die Loot-Liste");
+        check(!(*init)["system"].contains("loot") && (*init)["profile"]["loot"]["items"].is_array() && (*init)["profile"]["loot"]["items"].empty(), "init: Gegenstände kommen aus assets/data/items.json, das Profil trägt nur die Auswahl");
 
         // ---- set: Profil
         out = send(session, {{"type", "set"}, {"store", "profile"}, {"path", "players.boxes"}, {"value", false}});
@@ -92,6 +92,40 @@ int main() {
         check(find(out, "profile") != nullptr, "unbekannter Pfad wird abgelehnt");
         out = send(session, {{"type", "set"}, {"store", "profile"}, {"path", "players.boxes"}, {"value", "ja"}});
         check(find(out, "profile") != nullptr && !session.profile().players.box.enabled, "falscher Typ wird abgelehnt");
+
+        // ---- Einzeln ausgewählte Gegenstände (loot.items)
+        out = send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", json::array({"AKM", "Mag_AKM_30Rnd"})}});
+        check(out.empty() && std::string(session.profile().loot.items[0]) == "AKM" && std::string(session.profile().loot.items[1]) == "Mag_AKM_30Rnd" && session.profile().loot.items[2][0] == 0,
+              "loot.items nimmt eine Liste von Klassennamen");
+        send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", json::array({"M4A1"})}});
+        check(std::string(session.profile().loot.items[0]) == "M4A1" && session.profile().loot.items[1][0] == 0, "eine kürzere Liste ersetzt die alte vollständig");
+        {
+            const json bad[] = {json::array({"A K M"}), json::array({"AKM", "AKM"}), json::array({1}), json::array({std::string(40, 'a')}), json::array({""}), json("AKM"), json(std::vector<std::string>(257, "X"))};
+            bool rejected = true;
+            for (json value : bad) {
+                if (value.is_array() && value.size() == 257)
+                    for (size_t i = 0; i < value.size(); ++i) value[i] = "Item_" + std::to_string(i);
+                out = send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", value}});
+                rejected &= find(out, "profile") != nullptr && std::string(session.profile().loot.items[0]) == "M4A1" && session.profile().loot.items[1][0] == 0;
+            }
+            check(rejected, "ungültige Listen werden abgelehnt (Leerzeichen, doppelt, keine Texte, zu lang, leer, zu viele)");
+            json full = json::array();
+            for (int i = 0; i < cfg::kLootItemsMax; ++i) full.push_back("Item_" + std::to_string(i));
+            out = send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", full}});
+            check(out.empty() && std::string(session.profile().loot.items[cfg::kLootItemsMax - 1]) == "Item_255", "die volle Liste mit 256 Einträgen passt");
+            send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", json::array({"M4A1", "Mag_STANAG_30Rnd"})}});
+        }
+        {
+            const std::string text = cfg::serializeProfile(session.profile());
+            cfg::Profile back;
+            check(cfg::parseProfile(text, back).status == cfg::LoadStatus::Ok && std::string(back.loot.items[1]) == "Mag_STANAG_30Rnd" && back.loot.items[2][0] == 0, "loot.items übersteht Schreiben und Lesen");
+            json old = json::parse(text);
+            old["loot"].erase("items");
+            check(cfg::parseProfile(old.dump(), back).status == cfg::LoadStatus::Ok && back.loot.items[0][0] == 0, "Profile ohne loot.items (ältere Dateien) laden weiter");
+            const json schema = json::parse(cfg::profileSchemaJson());
+            check(schema["properties"]["loot"]["properties"]["items"]["maxItems"] == cfg::kLootItemsMax && schema["properties"]["loot"]["properties"]["items"]["items"]["type"] == "string", "das JSON-Schema beschreibt loot.items");
+        }
+        send(session, {{"type", "set"}, {"store", "profile"}, {"path", "loot.items"}, {"value", json::array()}});
 
         // ---- set: Einstellungen
         out = send(session, {{"type", "set"}, {"store", "prefs"}, {"path", "accentColor"}, {"value", "#00E5FF"}});

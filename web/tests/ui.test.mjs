@@ -397,6 +397,67 @@ test('Host: gemerkte Fensterposition, zurückgesetzte Einstellungen, Beenden', a
     await page.close();
 });
 
+test('Loot: Gegenstandsliste mit Suche, Zählern und Einzelauswahl', async () => {
+    const page = await open();
+    await page.click('#tabs [data-tab="loot"]');
+    await page.waitForSelector('.item-row');
+    const all = await page.evaluate(() => window.nexus.items());
+    assert.ok(all.length > 1300, `${all.length} Gegenstände geladen`);
+    assert.ok((await page.locator('.item-row').count()) < 60, 'nur die sichtbaren Zeilen stehen im Dokument');
+
+    // Standard: Waffen, Munition, Medizin an, Tier ab 1 -> alles aus diesen drei Kategorien ist aktiv.
+    const inCategory = (c) => all.filter((item) => item.category === c).length;
+    const active = inCategory(0) + inCategory(1) + inCategory(2);
+    assert.equal(await page.textContent('.item-count [data-count="active"]'), String(active));
+    assert.equal(await page.textContent('.item-count [data-count="picked"]'), '0');
+    assert.equal((await page.textContent('[data-row="loot.categories"] .chip >> nth=0')).replace(/\D/g, ''), String(inCategory(0)), 'Zähler am Chip Waffen');
+
+    await page.evaluate(() => window.nexus.store.set('profile', 'loot.minTier', 3));
+    const tier3 = all.filter((item) => item.category <= 2 && item.tier >= 3).length;
+    assert.equal(await page.textContent('.item-count [data-count="active"]'), String(tier3), 'Mindest-Tier wirkt');
+    await page.evaluate(() => window.nexus.store.set('profile', 'loot.minTier', 1));
+
+    await page.fill('.item-search', 'akm');
+    await settle(page, 150);
+    const rows = await page.locator('.item-row').allTextContents();  // Anzeigename und Klassenname
+    assert.ok(rows.length >= 3 && rows.every((text) => /akm/i.test(text)), `jede Zeile enthält den Suchbegriff: ${rows.slice(0, 4)}`);
+    assert.equal(await page.locator('.item-row .item-class').first().textContent(), 'AKM', 'bester Treffer zuerst');
+
+    const first = page.locator('.item-row').first();
+    assert.equal(await first.getAttribute('aria-checked'), 'false');
+    await first.click();
+    assert.equal(await page.locator('.item-row').first().getAttribute('aria-checked'), 'true');
+    assert.deepEqual(await page.evaluate(() => window.nexus.store.get('profile', 'loot.items')), ['AKM']);
+    assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'set', store: 'profile', path: 'loot.items', value: ['AKM'] });
+    assert.equal(await page.textContent('.item-count [data-count="picked"]'), '1');
+
+    // Kategorie Waffen aus: die AKM bleibt aktiv, weil sie einzeln gewählt ist; andere Waffen nicht.
+    await page.evaluate(() => window.nexus.store.set('profile', 'loot.categories', [false, true, true, false, false, false, false, false]));
+    await settle(page, 100);
+    assert.equal(await page.locator('.item-row').first().evaluate((el) => el.classList.contains('is-active')), true);
+    assert.equal(await page.locator('.item-row >> nth=1').evaluate((el) => el.classList.contains('is-active')), false);
+
+    await page.fill('.item-search', '');
+    await page.click('.item-only');
+    await settle(page, 100);
+    assert.equal(await page.locator('.item-row').count(), 1, 'nur ausgewählte');
+    await page.locator('.item-row').first().click();
+    assert.deepEqual(await page.evaluate(() => window.nexus.store.get('profile', 'loot.items')), []);
+    assert.equal(await page.locator('.item-row').count(), 0);
+    assert.ok(await page.locator('.item-list .empty').isVisible());
+    await page.click('.item-only');
+
+    await page.fill('.item-search', 'verband');
+    await settle(page, 150);
+    assert.ok((await page.locator('.item-row').count()) >= 1, 'Suche nach dem deutschen Namen');
+    await page.evaluate(() => window.nexus.store.set('prefs', 'language', 1));
+    await page.waitForSelector('.item-row');
+    await page.fill('.item-search', 'bandage');
+    await settle(page, 150);
+    assert.match(await page.locator('.item-row .item-name').first().textContent(), /bandage/i, 'englische Namen nach dem Sprachwechsel');
+    await page.close();
+});
+
 // Zählt die gezeichneten Pixel einer Zeichenfläche der Vorschau.
 const litPixels = (page, selector) => page.evaluate((sel) => {
     const source = document.querySelector(sel);

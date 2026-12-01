@@ -9,6 +9,8 @@ namespace cfg {
 
 inline constexpr int kSchemaVersion = 4;
 inline constexpr int kLootCategories = 8;
+inline constexpr int kLootItemsMax = 256;   // einzeln ausgewählte Gegenstände
+inline constexpr int kLootItemLength = 40;  // Klassenname mit Abschluss, also höchstens 39 Zeichen
 inline constexpr int kInfectedTypes = 4;
 
 using Rgb = std::uint32_t;  // 0xAABBGGRR, identisch zu ImU32
@@ -71,6 +73,9 @@ struct Loot {
     bool corpses = false;
     char filter[64] = "";    // Begriffe mit Leerzeichen getrennt, "-wort" schließt aus
     float maxHits = 100.0f;  // 10..500
+    // Einzeln ausgewählte Gegenstände (Klassennamen wie "AKM"), lückenlos von vorn; der erste leere Eintrag
+    // beendet die Liste. Sie gelten zusätzlich zu den Kategorien.
+    char items[kLootItemsMax][kLootItemLength] = {};
 };
 
 struct World {

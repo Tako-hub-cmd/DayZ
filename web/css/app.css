@@ -509,6 +509,42 @@ kbd {
 .sky::after { content: ''; position: absolute; inset: 0; background: rgb(200 205 215 / calc(var(--fog) * 0.75)); }
 .sun { position: absolute; left: 62%; top: calc(78% - var(--day) * 62%); width: 18px; height: 18px; border-radius: 50%; background: #fff3d6; box-shadow: 0 0 18px 4px rgb(255 220 160 / 0.5); }
 
+/* ---- Gegenstandsliste ---- */
+.item-count { margin-left: auto; font-size: 11px; color: var(--faint); }
+.item-count b { font: 400 11px var(--font-mono); color: var(--muted); }
+.item-tools { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+.item-search { flex: 1 1 100%; min-width: 0; width: auto; }
+.item-search::-webkit-search-cancel-button { display: none; }
+.item-only { flex: none; }
+.item-list { position: relative; flex: 1; min-height: 0; margin: 0 -6px; overflow-y: auto; }
+.item-list::-webkit-scrollbar { width: 6px; }
+.item-list::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--line-strong); }
+.item-space { position: relative; min-height: 100%; }
+.item-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: none;
+    text-align: left;
+    color: var(--faint);
+    transition: background 0.12s;
+}
+.item-row:hover { background: var(--raised); }
+.item-row.is-active { color: var(--text); }
+.item-check { display: grid; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 5px; background: var(--control); color: transparent; transition: background 0.14s; }
+.item-row[aria-checked='true'] .item-check { background: var(--accent); color: var(--on-accent); }
+.item-text { display: flex; align-items: baseline; gap: 7px; flex: 1; min-width: 0; }
+.item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.item-class { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 10px var(--font-mono); color: var(--faint); }
+.item-row .tier { flex: none; }
+
 /* ---- Konfiguration ---- */
 .slot-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
 .slot-actions .btn { flex: 1 1 auto; justify-content: center; }

@@ -59,6 +59,7 @@
     "containers": true,
     "corpses": false,
     "filter": "",
+    "items": [],
     "maxHits": 100.0,
     "minTier": 1,
     "minValue": 0.0,
@@ -129,6 +130,7 @@
   "accentColor": "#FF3355",
   "activeSlot": "",
   "backend": 0,
+  "blurStrength": 0.6,
   "clickThroughKey": "F9",
   "colorScheme": 0,
   "debugView": false,
@@ -144,6 +146,9 @@
     "F8"
   ],
   "language": 0,
+  "menuCentered": true,
+  "menuX": 0,
+  "menuY": 0,
   "monitor": 0,
   "notifications": true,
   "overlayKey": "Insert",
@@ -344,6 +349,17 @@
         "filter": {
           "maxLength": 63,
           "type": "string"
+        },
+        "items": {
+          "items": {
+            "maxLength": 39,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_]+$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": "array",
+          "uniqueItems": true
         },
         "maxHits": {
           "maximum": 500.0,
