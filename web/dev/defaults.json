@@ -134,7 +134,7 @@
   "debugView": false,
   "entityCounter": false,
   "fpsLimit": 60,
-  "glowIntensity": 0.6000000238418579,
+  "glowIntensity": 0.25,
   "grain": true,
   "highContrast": false,
   "hotkeys": [

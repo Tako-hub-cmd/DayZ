@@ -42,8 +42,8 @@ export function applyTheme(prefs) {
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-rgb', rgb.join(' '));
     root.style.setProperty('--on-accent', onAccent);
-    root.style.setProperty('--glow', String(prefs.highContrast ? 0 : Math.min(1, Math.max(0, prefs.glowIntensity ?? 0.6))));
-    root.style.setProperty('--blur', `${Math.round((prefs.highContrast ? 0 : (prefs.blurStrength ?? 0.7)) * 26)}px`);
+    root.style.setProperty('--glow', String(prefs.highContrast ? 0 : Math.min(1, Math.max(0, prefs.glowIntensity ?? 0.25))));
+    root.style.setProperty('--blur', `${Math.round((prefs.highContrast ? 0 : (prefs.blurStrength ?? 0.6)) * 26)}px`);
     root.classList.toggle('reduce-motion', Boolean(prefs.reduceMotion));
     root.classList.toggle('high-contrast', Boolean(prefs.highContrast));
     root.classList.toggle('no-grain', prefs.grain === false || Boolean(prefs.highContrast));

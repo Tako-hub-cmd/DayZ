@@ -164,7 +164,7 @@ struct Prefs {
     // Erscheinungsbild
     Rgb accentColor = rgb(0xFF3355);
     bool particles = true;
-    float glowIntensity = 0.6f;   // 0..1, multipliziert die Glow-Stärke des Themes
+    float glowIntensity = 0.25f;   // 0..1, multipliziert die Glow-Stärke des Themes
 };
 
 enum class LoadStatus {

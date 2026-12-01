@@ -9,6 +9,7 @@ const TARGET_DISTANCE = 184;
 const AIM_BONES = ['head', 'neck', 'chest', 'hips'];
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const glow = () => Number(css('--glow')) || 0;  // 0..1 aus den Einstellungen; skaliert jeden Schein in der Vorschau
 const rgba = (hex, alpha) => {
     const n = parseInt(hex.slice(1), 16);
     return `rgb(${n >> 16} ${(n >> 8) & 255} ${n & 255} / ${alpha})`;
@@ -73,7 +74,7 @@ function espBox(ctx, r, style) {
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
     ctx.shadowColor = rgba(color, 0.6);
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 14 * glow();
     if (filled) {
         ctx.fillStyle = rgba(color, fillOpacity / 100);
         ctx.beginPath();
@@ -114,7 +115,7 @@ function drawModel(deps, time, kind) {
     const accent = css('--accent'), profile = deps.profile();
     const beyond = kind !== 'aim' && profile.distance < TARGET_DISTANCE;
     const yaw = stage.yaw + (deps.motion() && !stage.dragging ? Math.sin(time / 2600) * 0.22 : 0);
-    stage.scene.render(yaw, { base: [0.34, 0.34, 0.42], rim: unit(accent), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
+    stage.scene.render(yaw, { base: [0.34, 0.34, 0.42], rim: unit(accent).map((v) => v * (0.35 + glow())), dim: beyond ? 0.3 : 1, fill: 0.72, shiftY: 0.015 });
     const at = (name) => stage.scene.project(stage.model.joints[name]);
     const b = stage.scene.bounds();
     const frame = { x: b.x - 7, y: b.y - 7, w: b.w + 14, h: b.h + 14 };
@@ -127,7 +128,7 @@ function drawModel(deps, time, kind) {
             const radius = 16 + (aim.fovRadius / 600) * Math.min(width, height) * 0.42;
             ctx.strokeStyle = rgba(accent, aim.enabled ? 0.95 : 0.45);
             ctx.shadowColor = rgba(accent, 0.8);
-            ctx.shadowBlur = aim.enabled ? 14 : 0;
+            ctx.shadowBlur = aim.enabled ? 18 * glow() : 0;
             ctx.lineWidth = 1.5;
             ctx.setLineDash([7, 5]);
             ctx.lineDashOffset = deps.motion() ? -time / 60 : 0;
@@ -139,7 +140,7 @@ function drawModel(deps, time, kind) {
         ctx.save();
         ctx.strokeStyle = '#FFB347';
         ctx.shadowColor = 'rgb(255 179 71 / 0.8)';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 12 * glow();
         ctx.lineWidth = 1.75;
         const pulse = deps.motion() ? 1 + Math.sin(time / 260) * 0.12 : 1;
         ctx.beginPath();
@@ -248,7 +249,7 @@ function drawRadar(canvas, ctx_, time) {
         if (Math.hypot(x, y) > radius) continue;
         ctx.fillStyle = colors[kind];
         ctx.shadowColor = colors[kind];
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 10 * glow();
         ctx.beginPath();
         if (kind === 'vehicles') ctx.rect(x - 3.5, y - 3.5, 7, 7);
         else ctx.arc(x, y, kind === 'loot' ? 2.5 : 3.5, 0, Math.PI * 2);
@@ -266,15 +267,15 @@ function drawRadar(canvas, ctx_, time) {
         const sweep = ctx.createConicGradient(time / 1300, cx, cy);
         sweep.addColorStop(0, rgba(accent, 0));
         sweep.addColorStop(0.92, rgba(accent, 0));
-        sweep.addColorStop(1, rgba(accent, 0.3));
+        sweep.addColorStop(1, rgba(accent, 0.18));
         ctx.fillStyle = sweep;
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fill();
     }
-    ctx.strokeStyle = rgba(accent, 0.8);
+    ctx.strokeStyle = rgba(accent, 0.7);
     ctx.shadowColor = accent;
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 14 * glow();
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);

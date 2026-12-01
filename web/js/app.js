@@ -27,7 +27,7 @@ const ctx = {
     source: (name) => (name === 'maps' ? app.system.maps : name === 'lootCounts' ? lootStats().perCategory : []),
     sparks(el) {
         const r = el.getBoundingClientRect();
-        particles.burst(r.right - 10, r.top + r.height / 2, 9);
+        particles.burst(r.right - 10, r.top + r.height / 2, 6);
     },
 };
 
@@ -62,6 +62,10 @@ const previewDeps = {
 };
 
 // ---------------------------------------------------------------- Kopfleiste
+
+// Die Tab-Markierung hängt an den Maßen der Tabs: sobald sich die Leiste ändert (Schrift geladen, Sprache,
+// Fensterbreite), neu setzen.
+const tabsObserver = new ResizeObserver(() => markTab());
 
 function renderTopbar() {
     app.topLive = [];
@@ -128,6 +132,8 @@ function renderTopbar() {
         h('label', { class: 'search-box' }, h('span', { class: 'search-icon', html: icon('search', 16) }), search, h('kbd', {}, t('SearchShortcut')), results),
         h('div', { class: 'status' }, h('span', { class: 'stat' }, h('i', {}, t('StatusSlot')), slotChip), h('span', { class: 'stat' }, h('i', {}, t('StatusFrame')), frameChip)),
         h('div', { class: 'avatar', title: user.name }, h('span', { class: 'avatar-initials' }, user.initials), h('span', { class: 'avatar-role' }, t(user.role))));
+    tabsObserver.disconnect();
+    for (const tab of topbar.querySelectorAll('.tab')) tabsObserver.observe(tab);
 }
 
 function tabKeys(event) {
@@ -476,7 +482,7 @@ function receive(message) {
             if (message.user) app.user = message.user;
             if (message.stats) app.stats = message.stats;
             store.replace('profile', message.profile);
-            store.replace('prefs', { blurStrength: 0.7, ...message.prefs });
+            store.replace('prefs', { blurStrength: 0.6, ...message.prefs });
             window.nexus.ready = true;
             break;
         case 'profile':
@@ -518,9 +524,6 @@ store.subscribe((change) => {
     refresh();
 });
 
-// Die Tab-Markierung hängt an den Maßen der Tabs: nach dem Laden der Schriften und bei Größenänderung neu setzen.
-document.fonts.ready.then(markTab);
-new ResizeObserver(markTab).observe(topbar);
 
 if (!bridge.hosted) {
     document.documentElement.classList.add('standalone');

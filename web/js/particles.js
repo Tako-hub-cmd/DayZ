@@ -1,5 +1,5 @@
 // Hintergrund-Glut und kurze Funken auf einer Canvas hinter dem Fenster. Fester Pool, kein Speicher pro Frame.
-const MAX = 128, MAX_EMBERS = 90;
+const MAX = 96, MAX_EMBERS = 40;
 
 export function createParticles(canvas) {
     const ctx = canvas.getContext('2d');
@@ -28,12 +28,12 @@ export function createParticles(canvas) {
         }
         const dt = Math.min(0.1, (now - last) / 1000 || 0);
         last = now;
-        debt += Math.min(14, (width * height) / 150000) * dt;
+        debt += Math.min(6, (width * height) / 350000) * dt;
         while (debt >= 1) {
             debt -= 1;
             if (count(true) >= MAX_EMBERS) continue;
             Object.assign(spawn(), { ember: true, age: 0, life: 5 + Math.random() * 5, x: Math.random() * width, y: height * (0.35 + Math.random() * 0.7),
-                vx: 0, vy: -(10 + Math.random() * 22), size: 0.8 + Math.random() * 1.8, peak: 0.18 + Math.random() * 0.4, phase: Math.random() * 6.283 });
+                vx: 0, vy: -(10 + Math.random() * 22), size: 0.7 + Math.random() * 1.3, peak: 0.08 + Math.random() * 0.2, phase: Math.random() * 6.283 });
         }
         ctx.clearRect(0, 0, width, height);
         ctx.globalCompositeOperation = 'lighter';
@@ -86,8 +86,8 @@ export function createParticles(canvas) {
         burst(x, y, amount = 10) {
             if (!enabled) return;
             for (let i = 0; i < amount; ++i) {
-                const angle = Math.random() * 6.283, speed = 60 + Math.random() * 90;
-                Object.assign(spawn(), { ember: false, age: 0, life: 0.35 + Math.random() * 0.3, x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 1.4 + Math.random() * 1.6, peak: 0.95 });
+                const angle = Math.random() * 6.283, speed = 40 + Math.random() * 70;
+                Object.assign(spawn(), { ember: false, age: 0, life: 0.35 + Math.random() * 0.3, x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 1.2 + Math.random() * 1.2, peak: 0.7 });
             }
         },
         alive: () => count(),
