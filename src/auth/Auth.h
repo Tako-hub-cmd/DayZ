@@ -14,6 +14,7 @@ struct Status {
     Phase phase = Phase::SignedOut;
     Error error = Error::None;
     std::string userId, username, displayName;  // nur bei SignedIn gefüllt
+    std::string avatarUrl;  // leer oder https://cdn.discordapp.com/avatars/…
 };
 
 struct HttpResponse {

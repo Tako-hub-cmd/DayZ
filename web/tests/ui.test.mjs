@@ -8,10 +8,13 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+// web/js ist kein Node-Paket: options.js (ES-Modul ohne Importe) als Daten-URL laden.
+const { TABS: OPTION_TABS } = await import(`data:text/javascript;base64,${fs.readFileSync(path.join(root, 'web/js/options.js')).toString('base64')}`);
 const shots = path.join(root, 'web/tests/shots');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
     '.ttf': 'font/ttf', '.otf': 'font/otf', '.png': 'image/png', '.glb': 'model/gltf-binary' };
@@ -558,6 +561,69 @@ test('Vorbereitet für ein echtes Modell: nennt der Host eine GLB-Datei, wird si
     await settle(page, 300);
     assert.ok(await page.evaluate(() => window.nexus.modelUrl().endsWith('assets/models/operator.glb')));
     assert.ok(await litPixels(page, '.stage-gl') > 2000, 'das Modell wird in 3D gezeichnet');
+    await page.close();
+});
+
+test('Verbindungen: jede Option hat ihr Gegenstück im Host (Pfad, Typ, Bereich)', () => {
+    const defaults = JSON.parse(fs.readFileSync(path.join(root, 'web/dev/defaults.json'), 'utf8'));
+    const node = (p) => p.split('.').reduce((n, k) => n && (n.properties?.[k] ?? (/^\d+$/.test(k) ? n.items : undefined)), defaults.profileSchema);
+    const problems = [];
+    for (const tab of OPTION_TABS) {
+        for (const card of tab.cards) {
+            for (const row of card.rows) {
+                if (!row.path) continue;
+                const where = `${tab.id} › ${row.label} (${row.path})`;
+                if (row.store === 'prefs') {
+                    if (!(row.path.split('.')[0] in defaults.prefs)) problems.push(`${where}: fehlt in den Einstellungen des Hosts`);
+                    continue;
+                }
+                const n = node(row.path);
+                if (!n) {
+                    problems.push(`${where}: fehlt im Profil-Schema des Hosts`);
+                    continue;
+                }
+                for (const extra of [row.color, row.dep].filter(Boolean)) if (!node(extra)) problems.push(`${where}: ${extra} fehlt im Profil-Schema`);
+                if ((row.kind === 'toggle' || row.kind === 'master') && n.type !== 'boolean' && n.items?.type !== 'boolean') problems.push(`${where}: Host erwartet ${n.type}`);
+                if (row.kind === 'slider' && ((n.minimum !== undefined && row.min < n.minimum) || (n.maximum !== undefined && row.max > n.maximum)))
+                    problems.push(`${where}: Regler ${row.min}–${row.max}, Host erlaubt ${n.minimum}–${n.maximum}`);
+                if (row.kind === 'dropdown' && Array.isArray(row.items) && n.maximum !== undefined && row.items.length - 1 > n.maximum)
+                    problems.push(`${where}: ${row.items.length} Einträge, Host erlaubt bis Index ${n.maximum}`);
+                if (row.kind === 'segments' && (Math.min(...row.values) < n.minimum || Math.max(...row.values) > n.maximum)) problems.push(`${where}: Stufen außerhalb ${n.minimum}–${n.maximum}`);
+                if (row.kind === 'chips' && Array.isArray(row.items) && n.maxItems !== undefined && row.items.length !== n.maxItems) problems.push(`${where}: ${row.items.length} Chips, Host erwartet ${n.maxItems}`);
+            }
+        }
+    }
+    assert.deepEqual(problems, []);
+});
+
+test('Verbindungen: im Host läuft die Anmeldung über die Brücke, die Profilkarte zeigt das Discord-Profil', async () => {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    // Nachgestellter WebView2-Host: merkt sich gesendete Nachrichten und kann selbst welche zustellen.
+    await page.addInitScript(() => {
+        const listeners = [];
+        window.chrome = { webview: { sent: [], addEventListener: (type, fn) => listeners.push(fn), postMessage(m) { this.sent.push(m); }, emit: (data) => listeners.forEach((fn) => fn({ data })) } };
+    });
+    await page.goto(base);
+    await page.waitForSelector('#login-gate:not([hidden])');
+    assert.ok(await page.evaluate(() => window.chrome.webview.sent.some((m) => m.type === 'ready')), 'Oberfläche meldet sich beim Host');
+    await page.evaluate(async () => {
+        const d = await (await fetch('dev/defaults.json')).json();
+        window.chrome.webview.emit({ type: 'init', profile: d.profile, prefs: d.prefs, slots: [], activeSlot: '', user: { name: 'Host', initials: 'HO', id: '1', role: 'RoleUser' }, stats: [], system: { adapter: 'WebView2', frameMs: 1, version: '0.9.3', maps: [], model: '' } });
+    });
+    await page.click('.login-btn');
+    assert.ok(await page.evaluate(() => window.chrome.webview.sent.some((m) => m.type === 'login')), 'Anmeldung wird beim Host angestoßen');
+    await page.evaluate(() => window.chrome.webview.emit({ type: 'auth', phase: 'waiting', error: '' }));
+    assert.equal(await page.textContent('.login-status'), 'Finish signing in in your browser. This window picks up your profile automatically.');
+    await page.evaluate(() => window.chrome.webview.emit({ type: 'auth', phase: 'signedIn', error: '', profile: { id: '190558638067163226', username: 'tako', displayName: 'Tako Hub', avatarUrl: '' } }));
+    await page.waitForSelector('#login-gate', { state: 'hidden' });
+    await page.click('#tabs [data-tab="config"]');
+    await settle(page, 300);
+    assert.equal(await page.getAttribute('.profile', 'data-source'), 'discord');
+    assert.equal(await page.textContent('.profile-name'), 'Tako Hub');
+    assert.equal(await page.textContent('.profile-id'), '@tako · ID 190558638067163226');
+    assert.equal(await page.textContent('.profile-avatar'), 'TH');
+    assert.equal(await page.textContent('#topbar .avatar-initials'), 'TH');
     await page.close();
 });
 

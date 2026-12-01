@@ -186,6 +186,9 @@ void run(std::shared_ptr<Session::Shared> shared, std::shared_ptr<Transport> tra
             return;
         }
         if (done.displayName.empty()) done.displayName = done.username;
+        // Nur Bilder von Discords eigenem Server übernehmen; alles andere bleibt leer (Initialen statt Bild).
+        const std::string avatar = text(profile, "avatarUrl");
+        if (avatar.rfind("https://cdn.discordapp.com/avatars/", 0) == 0 && avatar.size() <= 200 && avatar.find_first_of("\"'<> ") == std::string::npos) done.avatarUrl = avatar;
         shared->set(gen, done);
         return;
     }

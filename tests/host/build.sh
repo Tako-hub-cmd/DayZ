@@ -8,3 +8,6 @@ g++ -std=c++20 -O1 -Wall -Wextra -I"$root/src" -I"$json" \
     "$root/tests/host/session_test.cpp" "$root/src/host/Session.cpp" "$root/src/config/Config.cpp" \
     "$root/src/core/Strings.cpp" "$root/src/stub/StubProvider.cpp" -o "$root/build-host/session_test"
 "$root/build-host/session_test"
+g++ -std=c++20 -O1 -Wall -Wextra -pthread -I"$root/src" -I"$json" \
+    "$root/tests/host/auth_test.cpp" "$root/src/auth/Auth.cpp" -o "$root/build-host/auth_test"
+"$root/build-host/auth_test"

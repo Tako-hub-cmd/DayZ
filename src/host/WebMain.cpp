@@ -16,7 +16,11 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
+#include "auth/Auth.h"
 #include "host/Session.h"
+#include "platform/Net.h"
 #include "stub/StubProvider.h"
 
 #ifndef WS_EX_NOREDIRECTIONBITMAP
@@ -24,6 +28,9 @@
 #endif
 #ifndef NEXUS_VERSION
 #define NEXUS_VERSION "0.0.0"
+#endif
+#ifndef AUTH_ORIGIN
+#define AUTH_ORIGIN "https://cherno-hub.com"
 #endif
 
 namespace {
@@ -34,6 +41,7 @@ const wchar_t kStartUrl[] = L"https://nexus.overlay/web/index.html";
 const wchar_t kOrigin[] = L"https://nexus.overlay/";
 constexpr int kToggleHotkey = 1;
 constexpr UINT_PTR kHideTimer = 1;
+constexpr UINT_PTR kAuthTimer = 2;  // fragt den Stand einer laufenden Anmeldung ab
 constexpr UINT kHideDelayMs = 220;  // die Oberfläche blendet in 0,2 s aus, erst danach verschwindet das Fenster
 
 std::string toUtf8(const wchar_t* w) {
@@ -139,10 +147,21 @@ T* query(IUnknown* from, const wchar_t* iid) {
     return nullptr;
 }
 
+// Stand der Anmeldung als Nachricht an die Oberfläche: {type:"auth", phase, error, profile}.
+std::string authMessage(const auth::Status& s) {
+    static const char* const kPhase[] = {"signedOut", "starting", "waiting", "signedIn", "failed"};
+    static const char* const kError[] = {"", "LoginErrNetwork", "LoginErrConfig", "LoginErrRate", "LoginErrExpired", "LoginErrDenied", "LoginErrProtocol", "LoginErrBrowser"};
+    nlohmann::json m = {{"type", "auth"}, {"phase", kPhase[static_cast<int>(s.phase)]}, {"error", kError[static_cast<int>(s.error)]}};
+    if (s.phase == auth::Phase::SignedIn)
+        m["profile"] = {{"id", s.userId}, {"username", s.username}, {"displayName", s.displayName}, {"avatarUrl", s.avatarUrl}};
+    return m.dump();
+}
+
 class Overlay final : public host::Shell {
 public:
     bool start(HINSTANCE instance) {
         configDir_ = configDirectory();
+        auth_ = std::make_unique<auth::Session>(std::make_shared<platform::HttpsTransport>(AUTH_ORIGIN), AUTH_ORIGIN);
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = &Overlay::windowProc;
@@ -276,8 +295,28 @@ private:
         if (!ours || !session_ || FAILED(args->get_WebMessageAsJson(&json)) || !json) return S_OK;
         const std::string text = toUtf8(json);
         CoTaskMemFree(json);
-        for (const std::string& reply : session_->handle(text)) post(reply);
+        // Anmeldung läuft über den Host (WinHTTP, Browser des Systems); alles andere beantwortet die Sitzung.
+        const nlohmann::json message = nlohmann::json::parse(text, nullptr, false);
+        const std::string type = message.is_object() ? message.value("type", "") : "";
+        if (type == "login") {
+            auth_->start();
+            reportAuth(true);
+            SetTimer(hwnd_, kAuthTimer, 250, nullptr);
+        } else if (type == "logout" || type == "loginCancel") {
+            auth_->signOut();
+            reportAuth(true);
+        } else {
+            for (const std::string& reply : session_->handle(text)) post(reply);
+        }
         return S_OK;
+    }
+
+    // Meldet Änderungen der Anmeldung; mit force auch ohne Änderung. Endet die Anmeldung, endet die Abfrage.
+    void reportAuth(bool force) {
+        const auth::Status s = auth_->status();
+        if (force || s.phase != lastAuth_.phase || s.error != lastAuth_.error) post(authMessage(s));
+        lastAuth_ = s;
+        if (s.phase != auth::Phase::Starting && s.phase != auth::Phase::Waiting) KillTimer(hwnd_, kAuthTimer);
     }
 
     void post(const std::string& json) {
@@ -368,6 +407,7 @@ private:
                 return 0;
             case WM_TIMER:
                 if (wp == kHideTimer) finishHide();
+                if (wp == kAuthTimer) reportAuth(false);
                 return 0;
             case WM_SIZE:
                 resize();
@@ -377,6 +417,7 @@ private:
                 return 0;
             case WM_DESTROY:
                 UnregisterHotKey(hwnd_, kToggleHotkey);
+                KillTimer(hwnd_, kAuthTimer);
                 if (controller_) {
                     controller_->Close();
                     controller_->Release();
@@ -407,6 +448,8 @@ private:
     std::wstring configDir_;
     stub::StubProvider data_;
     std::unique_ptr<host::Session> session_;
+    std::unique_ptr<auth::Session> auth_;
+    auth::Status lastAuth_;
     ICoreWebView2Controller* controller_ = nullptr;
     ICoreWebView2* webview_ = nullptr;
     bool visible_ = true;

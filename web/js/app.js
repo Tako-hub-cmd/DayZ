@@ -145,7 +145,7 @@ function langButtons(current, pick, group) {
 function renderAvatar(user) {
     const discord = getStoredProfile();
     const name = discord?.displayName ?? user.name;
-    const initials = discord ? (discord.displayName || discord.username || '?').slice(0, 2).toUpperCase() : user.initials;
+    const initials = discord ? initialsOf(discord.displayName || discord.username) : user.initials;
     const role = discord ? '' : t(user.role);
 
     const avatarEl = discord?.avatarUrl
@@ -162,6 +162,12 @@ function renderAvatar(user) {
     }, avatarEl, role ? h('span', { class: 'avatar-role' }, role) : null);
 }
 
+// Bis zu zwei Anfangsbuchstaben: "Tako Hub" → "TH", "tako" → "TA".
+function initialsOf(name) {
+    const words = String(name || '?').trim().split(/\s+/).filter(Boolean);
+    return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
+}
+
 function showAvatarMenu() {
     const discord = getStoredProfile();
     if (!discord) return;
@@ -173,6 +179,7 @@ function showAvatarMenu() {
     }).then((ok) => {
         if (!ok) return;
         clearProfile();
+        if (bridge.hosted) bridge.send({ type: 'logout' });
         showLoginGate();
     });
 }
@@ -427,10 +434,17 @@ function renderConfig(columns) {
             h('div', { class: 'slot-head' }, h('span', {}, t('ColName')), h('span', {}, t('ColModified')), h('span', {}, t('ColSchema')), h('span', {}, t('ColStatus'))), list),
         h('section', { class: 'card', style: '--i:1', dataset: { card: 'CardFile' } }, h('div', { class: 'card-head' }, h('span', { class: 'card-title' }, t('CardFile'))), fileRow));
 
+    // Angemeldet zeigt die Karte das Discord-Profil; sonst, was der Host über den Benutzer weiß.
     const user = app.user ?? { name: '', initials: '', id: '', role: 'RoleUser' };
+    const discord = getStoredProfile();
+    const name = discord ? discord.displayName || discord.username : user.name;
+    const picture = discord?.avatarUrl
+        ? h('img', { class: 'profile-avatar', src: discord.avatarUrl, alt: '', width: 42, height: 42 })
+        : h('span', { class: 'profile-avatar' }, discord ? initialsOf(name) : user.initials);
     columns[1].append(h('section', { class: 'card', style: '--i:2', dataset: { card: 'CardProfile' } }, h('div', { class: 'card-head' }, h('span', { class: 'card-title' }, t('CardProfile'))),
-        h('div', { class: 'profile' }, h('span', { class: 'profile-avatar' }, user.initials), h('div', { class: 'profile-text' }, h('span', { class: 'profile-name' }, user.name), h('span', { class: 'profile-id' }, `ID ${user.id}`)),
-            h('span', { class: 'badge' }, t(user.role))),
+        h('div', { class: 'profile', dataset: { source: discord ? 'discord' : 'host' } }, picture,
+            h('div', { class: 'profile-text' }, h('span', { class: 'profile-name' }, name), h('span', { class: 'profile-id' }, discord ? `@${discord.username} · ID ${discord.id}` : `ID ${user.id}`)),
+            discord ? h('span', { class: 'badge badge-discord' }, 'Discord') : h('span', { class: 'badge' }, t(user.role))),
         h('div', { class: 'card-rows' }, app.stats.map(([label, value]) => h('div', { class: 'kv' }, h('span', {}, t(label)), h('span', { class: 'kv-value' }, value))))));
 
     app.live.push(() => {
@@ -560,6 +574,9 @@ function receive(message) {
             for (const update of app.topLive) update();
             updateTitle();
             break;
+        case 'auth':
+            app.authWait?.(message);
+            break;
         case 'notice':
             toast(`${t(message.text)}${message.detail ? `: ${message.detail}` : ''}`, message.tone ?? 'ok');
             break;
@@ -578,6 +595,21 @@ store.subscribe((change) => {
     refresh();
 });
 
+
+// Im Host meldet der C++-Anmeldeablauf seinen Stand als Nachricht "auth" (siehe src/host/WebMain.cpp).
+function hostLogin(set) {
+    return new Promise((resolve) => {
+        app.authWait = (message) => {
+            if (message.phase === 'waiting') set({ status: 'LoginWaiting' });
+            if (message.phase === 'signedIn' && message.profile) resolve(message.profile);
+            else if (message.phase === 'failed') resolve({ error: message.error || 'LoginErrProtocol' });
+            else if (message.phase === 'signedOut') resolve({ error: 'LoginErrDenied' });
+            else return;
+            app.authWait = null;
+        };
+        bridge.send({ type: 'login' });
+    });
+}
 
 const LOGIN_ERRORS = { network: 'LoginErrNetwork', rate_limited: 'LoginErrRate', auth_start_failed: 'LoginErrConfig', expired: 'LoginErrExpired', denied: 'LoginErrDenied' };
 
@@ -637,10 +669,14 @@ async function showLoginGate() {
             set({ busy: true, status: 'LoginStarting', error: false });
             let last = '';
             try {
-                const profile = await loginWithDiscord((status) => {
+                const profile = bridge.hosted ? await hostLogin(set) : await loginWithDiscord((status) => {
                     last = status;
                     if (status === 'pending') set({ status: 'LoginWaiting' });
                 });
+                if (profile?.error) {
+                    set({ busy: false, failed: true, error: true, status: profile.error });
+                    return;
+                }
                 if (profile) {
                     storeProfile(profile);
                     gate.hidden = true;
@@ -670,7 +706,7 @@ if (!bridge.hosted) {
 }
 // Erst verbinden, dann anmelden: so kennt der Anmeldeschirm Version und gespeicherte Sprache. Das Overlay bleibt bis zur
 // Anmeldung verborgen.
-const signIn = !bridge.hosted && !getStoredProfile();
+const signIn = !getStoredProfile();
 if (signIn) overlay.hidden = true;
 bridge.send({ type: 'ready' });
 loadItems('../assets/data/items.json').then(refresh);

@@ -542,7 +542,7 @@ kbd {
 .slot-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
 .slot-actions .btn { flex: 1 1 auto; justify-content: center; }
 .slot-actions .btn-primary { flex-basis: 100%; }
-.slot-head, .slot { display: grid; grid-template-columns: minmax(0, 1fr) 108px 32px 84px; align-items: center; gap: 8px; padding: 0 10px; }
+.slot-head, .slot { display: grid; grid-template-columns: minmax(0, 1fr) 108px 48px 84px; align-items: center; gap: 8px; padding: 0 10px; }
 .slot-head { height: 26px; font-size: 11px; color: var(--faint); }
 .slot-list { flex: 1; min-height: 0; overflow-y: auto; }
 .slot { height: 34px; border-radius: var(--r-control); cursor: pointer; transition: background 0.14s; }
@@ -560,6 +560,8 @@ kbd {
 .profile-name { font: 700 18px var(--font-display); letter-spacing: 0.03em; }
 .profile-id { font: 400 10.5px var(--font-mono); color: var(--muted); }
 .badge { padding: 3px 9px; border-radius: 6px; background: var(--accent-soft); font-size: 11px; font-weight: 600; color: var(--text); }
+.badge-discord { background: rgb(88 101 242 / 0.22); color: #C9CDFB; }
+img.profile-avatar { object-fit: cover; background: var(--control); }
 
 /* ---- Meldungen und Dialoge ---- */
 #toasts { position: absolute; left: 0; right: 0; bottom: 30px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
