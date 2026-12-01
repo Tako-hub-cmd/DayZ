@@ -7,6 +7,7 @@
 #include "assets/Icons.h"
 #include "core/Strings.h"
 #include "theme/Tokens.h"
+#include "ui/Particles.h"
 
 // Kern der UI-Schicht: Zeichenhelfer, Animation, Fokus, Ebenen, Treffertest.
 // Kennt ImGui (ImDrawList, InvisibleButton), aber kein Direct3D.
@@ -16,7 +17,8 @@ using assets::Icon;
 using core::S;
 using core::tr;
 
-enum class Font { Body, Small, Title, Mono, MonoSmall, Caps };
+enum class Ease { OutCubic, OutBack, InOutQuint };
+enum class Font { Body, Small, Title, Mono, MonoSmall, Caps, Display, DisplayLarge };
 enum class Align { Left, Center, Right };
 
 struct Hit {
@@ -120,6 +122,9 @@ public:
     bool reduceMotion = false;
     float alpha = 1.0f;  // Multiplikator für Ein-/Ausblenden ganzer Ebenen
 
+    Particles particles;
+    bool particlesOn = true;  // Einstellung; "Bewegung reduzieren" schaltet zusätzlich ab
+
     Focus focus;
     Layers layers;
     EditState edit;
@@ -143,6 +148,7 @@ public:
 
     // Text
     ImFont* font(Font f) const;
+    float tracking(Font f) const;  // Sperrung in Pixeln; 0 = normal gesetzt
     float fontSize(Font f) const;
     ImVec2 measure(Font f, const char* begin, const char* end = nullptr) const;
     void text(ImVec2 pos, ImU32 color, Font f, const char* begin, const char* end = nullptr);
@@ -151,6 +157,9 @@ public:
     // Formen, immer auf ganzen Pixeln
     void fill(const ImRect& r, ImU32 color, float rounding = 0);
     void stroke(const ImRect& r, ImU32 color, float rounding = 0, float thickness = 1);
+    void gradient(const ImRect& r, ImU32 from, ImU32 to, float rounding = 0, bool horizontal = false);
+    void glow(const ImRect& r, ImU32 color, float rounding = 0, float strength = 1.0f);  // nach Theme: Spread, Stärke
+    void shadow(const ImRect& r, float rounding = 0, float opacity = 0.35f);
     void hline(float x0, float x1, float y, ImU32 color);
     void vline(float x, float y0, float y1, ImU32 color);
     void frame(const ImRect& r, ImU32 color);       // Außenradius, aus dem Atlas
@@ -160,6 +169,16 @@ public:
 
     // Animation: ease-out (kubisch) vom aktuellen Wert zum Ziel. "Bewegung reduzieren" springt.
     float anim(ImGuiID id, float target, float milliseconds);
+    // Gedämpfte Feder: läuft weich an und kann leicht überschwingen (damping < 1). Einmal je Frame aufrufen.
+    float spring(ImGuiID id, float target, float frequencyHz = 6.0f, float damping = 0.72f);
+    static float ease(Ease e, float x);  // x wird auf 0..1 begrenzt, Endpunkte exakt
+
+    // Seitenübergang: Karten blenden nach einem Tabwechsel gestaffelt ein.
+    void beginEnter(double since);
+    void endEnter();
+    bool entering() const { return entering_; }
+    float enterNext();                     // Fortschritt der nächsten Karte, zählt weiter
+    float enterProgress(int index) const;  // 0..1 für die Karte mit diesem Index
 
     // Treffertest über InvisibleButton plus Fokusverwaltung.
     Hit hit(ImGuiID id, const ImRect& r, bool disabled = false, bool focusable = true);
@@ -180,13 +199,16 @@ public:
 private:
     struct AnimSlot {
         ImGuiID id = 0;
-        float from = 0, to = 0, value = 0, t = 1;
+        float from = 0, to = 0, value = 0, t = 1, velocity = 0;
         int frame = 0;
     };
     static constexpr int kAnimSlots = 1024;
     AnimSlot anims_[kAnimSlots];
     int frame_ = 0;
     AnimSlot& slot(ImGuiID id);
+    double enterSince_ = -1.0;
+    int enterIndex_ = 0;
+    bool entering_ = false;
 
     ImDrawList* dlStack_[4] = {};
     int dlDepth_ = 0;

@@ -86,6 +86,8 @@ FontSet loadFonts(ImFontAtlas* atlas, const std::string& assetDir, float textGam
     const auto* regular = primary("Inter-Regular.otf", "segoeui.ttf");
     const auto* semibold = primary("Inter-SemiBold.otf", "seguisb.ttf");
     const auto* mono = primary("JetBrainsMono-Regular.ttf", "consola.ttf");
+    const auto* display = primary("Rajdhani-SemiBold.ttf", "seguisb.ttf");
+    const auto* displayBold = primary("Rajdhani-Bold.ttf", "segoeuib.ttf");
 
     // CJK-Fallback aus dem System: vereinfachtes Chinesisch, Japanisch, Koreanisch, dazu Symbole.
     struct Fallback {
@@ -108,6 +110,8 @@ FontSet loadFonts(ImFontAtlas* atlas, const std::string& assetDir, float textGam
     set.regular = build(regular);
     set.semibold = build(semibold);
     set.mono = build(mono);
+    set.display = build(display);
+    set.displayBold = build(displayBold);
     return set;
 }
 

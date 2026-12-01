@@ -9,6 +9,8 @@ namespace cfg {
 
 inline constexpr int kSchemaVersion = 4;
 inline constexpr int kLootCategories = 8;
+inline constexpr int kLootItemsMax = 256;   // einzeln ausgewählte Gegenstände
+inline constexpr int kLootItemLength = 40;  // Klassenname mit Abschluss, also höchstens 39 Zeichen
 inline constexpr int kInfectedTypes = 4;
 
 using Rgb = std::uint32_t;  // 0xAABBGGRR, identisch zu ImU32
@@ -21,25 +23,25 @@ struct BoxStyle {
     int corner = 1;            // 0 eckig, 1 abgerundet, 2 Bracket
     float lineWidth = 2.0f;    // 1..4 px, Rastung 1
     float fillOpacity = 14.0f; // 0..100 %
-    Rgb color = rgb(0x4C6EF5);
+    Rgb color = rgb(0xFF3355);
 };
 
 struct Players {
     BoxStyle box;
     bool skeleton = true;
-    Rgb skeletonColor = rgb(0xE4E8EF);
+    Rgb skeletonColor = rgb(0xECEDF2);
     bool name = true;
-    Rgb nameColor = rgb(0xE4E8EF);
+    Rgb nameColor = rgb(0xECEDF2);
     bool health = true;
     Rgb healthColor = rgb(0x2C3444);
     bool weapon = true;
     Rgb weaponColor = rgb(0x78818F);
     bool distanceLabel = true;
-    Rgb distanceColor = rgb(0xE4E8EF);
+    Rgb distanceColor = rgb(0xECEDF2);
     bool headDot = false;
     Rgb headDotColor = rgb(0xE0A458);
     bool snaplines = false;
-    Rgb snapColor = rgb(0x4C6EF5);
+    Rgb snapColor = rgb(0xFF3355);
     bool lineOfSight = false;
     bool aliveOnly = true;
     bool armedOnly = false;
@@ -50,7 +52,7 @@ struct Players {
 struct Infected {
     BoxStyle box{true, false, 2, 1.0f, 10.0f, rgb(0xE0A458)};
     bool skeleton = false;
-    Rgb skeletonColor = rgb(0xE4E8EF);
+    Rgb skeletonColor = rgb(0xECEDF2);
     bool typeLabel = true;
     Rgb typeColor = rgb(0xE0A458);
     bool health = true;
@@ -71,6 +73,9 @@ struct Loot {
     bool corpses = false;
     char filter[64] = "";    // Begriffe mit Leerzeichen getrennt, "-wort" schließt aus
     float maxHits = 100.0f;  // 10..500
+    // Einzeln ausgewählte Gegenstände (Klassennamen wie "AKM"), lückenlos von vorn; der erste leere Eintrag
+    // beendet die Liste. Sie gelten zusätzlich zu den Kategorien.
+    char items[kLootItemsMax][kLootItemLength] = {};
 };
 
 struct World {
@@ -94,15 +99,37 @@ struct Radar {
     float zoom = 300.0f;  // 50..1200 m, Rastung 10
     bool rotate = true;
     bool players = true;
-    Rgb playerColor = rgb(0xE4E8EF);
+    Rgb playerColor = rgb(0xECEDF2);
     bool infected = true;
     Rgb infectedColor = rgb(0xE0A458);
     bool loot = false;
     Rgb lootColor = rgb(0x4FA97A);
     bool vehicles = true;
-    Rgb vehicleColor = rgb(0x4C6EF5);
+    Rgb vehicleColor = rgb(0xFF3355);
     bool altitude = true;
     float background = 85.0f;  // 0..100 %
+};
+
+struct Aim {
+    bool enabled = false;
+    char key[32] = "Mouse5";
+    int mode = 0;              // 0=Halten, 1=Umschalten
+    float fovRadius = 120.0f;  // 20..600 px
+    bool drawFov = true;
+    float smoothing = 1.8f;    // 1.0..10.0
+    float deadZone = 6.0f;     // 0..40 px
+    float delay = 60.0f;       // 0..300 ms
+    float jitter = 1.5f;       // 0..8 px
+    int curve = 1;             // 0=Linear, 1=Ease-Out, 2=Bezier
+    int bone = 0;              // 0=Kopf, 1=Hals, 2=Brust, 3=Becken
+    bool leadTarget = true;
+    bool bulletDrop = true;
+    bool flightTime = true;
+    bool forceLos = true;
+    int priority = 0;          // 0=Nächste Mitte, 1=Nächster, 2=Wenigste HP
+    bool lockTarget = false;
+    bool onInfected = false;
+    float maxDistance = 400.0f;  // 50..1000
 };
 
 struct Profile {
@@ -111,6 +138,7 @@ struct Profile {
     Infected infected;
     Loot loot;
     World world;
+    Aim aim;
     Radar radar;
 };
 
@@ -128,6 +156,24 @@ struct Prefs {
     bool windowMaximized = false;
     std::string activeSlot;
     std::string hotkeys[kHotkeys] = {"F3", "F6", "F4", "F8"};  // Tastennamen
+    // Overlay-Steuerung (Tab Sonstiges)
+    std::string overlayKey = "Insert";
+    std::string clickThroughKey = "F9";
+    std::string panicKey = "F12";
+    int monitor = 0;              // 0 = Primärmonitor
+    bool statsOverlay = true;
+    bool entityCounter = false;
+    bool debugView = false;
+    bool notifications = true;
+    int colorScheme = 0;          // 0 = Standard
+    // Erscheinungsbild
+    Rgb accentColor = rgb(0xFF3355);
+    bool particles = true;
+    float glowIntensity = 0.25f;  // 0..1
+    float blurStrength = 0.6f;    // 0..1, Unschärfe der Glasflächen
+    // Lage des Tab-Fensters in der Web-Oberfläche (CSS-Pixel); zentriert, solange es nicht verschoben wurde
+    bool menuCentered = true;
+    int menuX = 0, menuY = 0;
 };
 
 enum class LoadStatus {
@@ -151,6 +197,8 @@ std::string serializeProfile(const Profile& profile);
 LoadResult loadProfile(const std::string& path, Profile& out);
 bool saveProfile(const std::string& path, const Profile& profile);
 
+LoadResult parsePrefs(const std::string& text, Prefs& out);
+std::string serializePrefs(const Prefs& prefs);
 LoadResult loadPrefs(const std::string& path, Prefs& out);
 bool savePrefs(const std::string& path, const Prefs& prefs);
 

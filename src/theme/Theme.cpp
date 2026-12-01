@@ -32,6 +32,7 @@ const ColorField kColors[] = {
     {"textDisabled", &Tokens::textDisabled},
     {"accent", &Tokens::accent},
     {"accentMuted", &Tokens::accentMuted},
+    {"accentBright", &Tokens::accentBright},
     {"warning", &Tokens::warning},
     {"success", &Tokens::success},
     {"focusRing", &Tokens::focusRing},
@@ -46,8 +47,8 @@ const ColorField kColors[] = {
 
 const FloatField kFloats[] = {
     {"grid", &Tokens::grid, 4, 16},
-    {"radiusOuter", &Tokens::radiusOuter, 0, 16},
-    {"radiusControl", &Tokens::radiusControl, 0, 8},
+    {"radiusOuter", &Tokens::radiusOuter, 0, 20},
+    {"radiusControl", &Tokens::radiusControl, 0, 12},
     {"radiusRow", &Tokens::radiusRow, 0, 8},
     {"rowHeight", &Tokens::rowHeight, 24, 40},
     {"cardPadding", &Tokens::cardPadding, 8, 24},
@@ -60,7 +61,10 @@ const FloatField kFloats[] = {
     {"textGamma", &Tokens::textGamma, 1, 2.4f},
     {"animFast", &Tokens::animFast, 0, 400},
     {"animBase", &Tokens::animBase, 0, 400},
-    {"animSlow", &Tokens::animSlow, 0, 400},
+    {"animSlow", &Tokens::animSlow, 0, 600},
+    {"staggerMs", &Tokens::staggerMs, 0, 80},
+    {"glowSpread", &Tokens::glowSpread, 4, 32},
+    {"glowStrength", &Tokens::glowStrength, 0, 1},
     {"grainOpacity", &Tokens::grainOpacity, 0, 0.1f},
     {"focusRingWidth", &Tokens::focusRingWidth, 1, 4},
     {"focusRingOffset", &Tokens::focusRingOffset, 0, 4},
@@ -118,14 +122,16 @@ Tokens highContrast() {
     t.text = rgb(0xFFFFFF);
     t.textMuted = rgb(0xD0D0D0);
     t.textDisabled = rgb(0x8A8A8A);
-    t.accent = rgb(0x8FB4FF);
-    t.accentMuted = rgb(0x24407A);
+    t.accent = rgb(0xFF7A8C);
+    t.accentMuted = rgb(0x5A1F2A);
+    t.accentBright = rgb(0xFFB3BE);
     t.warning = rgb(0xFFD166);
     t.success = rgb(0x7BE0A8);
     t.focusRing = rgb(0xFFFFFF);
     t.onAccent = rgb(0x000000);
     t.scrim = rgb(0x000000, 216);
     t.grainOpacity = 0;
+    t.glowStrength = 0;
     t.focusRingWidth = 3;
     t.viewportBg = rgb(0x000000);
     t.modelBase = rgb(0x5A5A5A);
@@ -234,6 +240,34 @@ void applyToImGui(const Tokens& t, float scale, ImGuiStyle& style) {
     for (int i = 0; i < ImGuiCol_COUNT; ++i) style.Colors[i] = clear;
     style.Colors[ImGuiCol_Text] = ImGui::ColorConvertU32ToFloat4(t.text);
     style.Colors[ImGuiCol_TextDisabled] = ImGui::ColorConvertU32ToFloat4(t.textDisabled);
+}
+
+Color mix(Color a, Color b, float k) {
+    Color out = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        const float ca = static_cast<float>((a >> shift) & 0xFF), cb = static_cast<float>((b >> shift) & 0xFF);
+        out |= static_cast<Color>(ca + (cb - ca) * k + 0.5f) << shift;
+    }
+    return out;
+}
+
+Tokens withAccent(const Tokens& in, Color accent) {
+    Tokens t = in;
+    const Color white = rgb(0xFFFFFF), black = rgb(0x000000), ink = rgb(0x07070A);
+    accent |= 0xFF000000u;
+    for (int i = 0; i < 48 && contrast(accent, t.card) < 3.0f; ++i) accent = mix(accent, white, 0.08f) | 0xFF000000u;
+    t.accent = accent;
+    t.accentMuted = mix(t.base, accent, 0.28f);
+    t.accentBright = mix(accent, white, 0.25f);
+    t.modelRim = mix(accent, white, 0.2f);
+    // Dunkle Schrift bevorzugt; reines Schwarz erreicht dort 4,5:1, wo #07070A knapp darunter bleibt.
+    if (contrast(ink, accent) >= 4.5f)
+        t.onAccent = ink;
+    else if (contrast(white, accent) >= 4.5f)
+        t.onAccent = white;
+    else
+        t.onAccent = black;
+    return t;
 }
 
 float contrast(Color a, Color b) {

@@ -28,8 +28,15 @@ bool containsNoCase(const char* text, const char* needle) {
     return false;
 }
 
-Card::Card(Ui& ui, const ImRect& r, const char* titleCaps, const char* counter) : body(r) {
+Card::Card(Ui& ui, const ImRect& rect, const char* titleCaps, const char* counter) : body(rect) {
     const theme::Tokens& t = ui.t;
+    // Nach einem Tabwechsel: einblenden und von unten einschweben, Karte für Karte versetzt.
+    ImRect r = rect;
+    if (ui.entering()) {
+        const float e = ui.enterNext();
+        ui.alpha = e;
+        r.TranslateY((1.0f - e) * ui.px(10));
+    }
     const float pad = ui.px(t.cardPadding);
     ui.frame(r, t.hairline);
     const ImRect head(r.Min.x + pad, r.Min.y + pad, r.Max.x - pad, r.Min.y + pad + ui.px(16));

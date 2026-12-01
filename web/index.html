@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus Overlay</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- Nur im Browser ohne Host sichtbar: Platzhalter für das Bild hinter dem Overlay. -->
+<div id="scene" aria-hidden="true"></div>
+<canvas id="embers" aria-hidden="true"></canvas>
+<div id="overlay">
+    <header id="topbar"></header>
+    <section id="win" role="dialog" aria-labelledby="win-heading"></section>
+    <div id="toasts" role="status" aria-live="polite"></div>
+</div>
+<div id="layers"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

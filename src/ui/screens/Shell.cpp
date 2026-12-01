@@ -86,7 +86,16 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
 
     // Breadcrumb spiegelt den aktiven Tab: oben das Modul, unten "Modul > Gruppe".
     const TabDef& def = tabDef(state.tab);
-    if (state.group[state.tab] == S::Empty) state.group[state.tab] = def.cardCount > 0 ? def.cards[0].group : S::GroupSlots;
+    if (state.group[state.tab] == S::Empty) {
+        if (def.cardCount > 0)
+            state.group[state.tab] = def.cards[0].group;
+        else if (state.tab == static_cast<int>(Tab::Aim))
+            state.group[state.tab] = S::GroupAimGeneral;
+        else if (state.tab == static_cast<int>(Tab::Misc))
+            state.group[state.tab] = S::GroupOverlay;
+        else
+            state.group[state.tab] = S::GroupSlots;
+    }
     const float x = r.Min.x + ui.px(16);
     char crumb[96];
     std::snprintf(crumb, sizeof(crumb), "%s > %s", tr(def.name), tr(state.group[state.tab]));
@@ -177,7 +186,7 @@ void Shell::hotkeys(Ui& ui, AppState& state) {
     const ImGuiIO& io = ImGui::GetIO();
     const ImGuiID searchId = ui.id("search");
     if (io.KeyCtrl && ui.key(ImGuiKey_K, false)) ui.focus.set(searchId, true);
-    if (ui.typing() || ui.layers.any() || config_.capturing() || io.KeyCtrl || io.KeyAlt) return;
+    if (ui.typing() || ui.layers.any() || config_.capturing() || aim_.capturing() || misc_.capturing() || io.KeyCtrl || io.KeyAlt) return;
     for (int i = 0; i < cfg::kHotkeys; ++i) {
         const ImGuiKey key = keyFromName(state.prefs.hotkeys[i].c_str());
         if (key == ImGuiKey_None || !ImGui::IsKeyPressed(key, false)) continue;
@@ -254,16 +263,36 @@ void Shell::draw(Ui& ui, AppState& state) {
     const ImRect card(left, ui.px(88), left + width, display.y - ui.px(16));
     ui.fill(card, t.card, ui.px(t.radiusOuter));
     ui.frame(card, t.hairline);
+    // Hintergrund-Glut hinter dem Inhalt der Karte.
+    const bool sparks = ui.particlesOn && !ui.reduceMotion;
+    if (sparks) {
+        ui.particles.ambient(card, ui.dt, t.accent);
+        ui.particles.update(ui.dt);
+        ui.particles.draw(ui.dl, ui.fx, Particles::Layer::Ambient, 1.0f);
+    } else {
+        ui.particles.clear();
+    }
     const ImRect body(card.Min.x + pad, card.Min.y + pad, card.Max.x - pad, card.Max.y - pad);
     const float panelW = ImClamp(ImFloor(body.GetWidth() * 0.31f), ui.px(360), ui.px(520));
     const ImRect grid(body.Min.x, body.Min.y, body.Max.x - panelW - gap, body.Max.y);
     const ImRect panel(body.Max.x - panelW, body.Min.y, body.Max.x, body.Max.y);
 
-    if (state.tab == static_cast<int>(Tab::Config))
+    if (state.tab != lastTab_) {
+        lastTab_ = state.tab;
+        tabSince_ = ui.time;
+    }
+    ui.beginEnter(tabSince_);
+    if (state.tab == static_cast<int>(Tab::Aim))
+        aim_.draw(ui, state, grid);
+    else if (state.tab == static_cast<int>(Tab::Misc))
+        misc_.draw(ui, state, grid);
+    else if (state.tab == static_cast<int>(Tab::Config))
         config_.draw(ui, state, grid);
     else
         drawOptionCards(ui, state, grid);
+    ui.endEnter();
     preview_.draw(ui, state, panel);
+    if (sparks) ui.particles.draw(ui.dl, ui.fx, Particles::Layer::Burst, 1.0f);
     notice(ui, state, display);
 
     // Esc ohne offene Ebene löst den Tastaturfokus.

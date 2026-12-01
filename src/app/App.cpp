@@ -123,6 +123,10 @@ void App::applyTheme() {
     const std::string file = assetDir_ + (state_.prefs.highContrast ? "/theme/high_contrast.json" : "/theme/default.json");
     if (!theme::loadFromFile(file, tokens, error)) log("Theme: " + error);
     if (!state_.prefs.grain) tokens.grainOpacity = 0.0f;
+    if (!state_.prefs.highContrast) {
+        tokens = theme::withAccent(tokens, state_.prefs.accentColor);
+        tokens.glowStrength *= state_.prefs.glowIntensity;
+    }
     ui_.t = tokens;
     scale_ = 0;  // Maße und Effekte neu aufbauen
     applyScale();
@@ -143,6 +147,7 @@ void App::applyScale() {
 void App::applyPrefs() {
     core::setLanguage(state_.prefs.language == 1 ? core::Lang::En : core::Lang::De);
     ui_.reduceMotion = state_.prefs.reduceMotion;
+    ui_.particlesOn = state_.prefs.particles && !state_.prefs.highContrast;
     if (renderer_ && static_cast<int>(renderer_->backend()) != state_.prefs.backend) createRenderer(static_cast<render::Backend>(state_.prefs.backend));
     applyTheme();
 }

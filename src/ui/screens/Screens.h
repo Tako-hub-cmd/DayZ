@@ -27,6 +27,7 @@ private:
     void loot(Ui& ui, AppState& state, const ImRect& r);
     void world(Ui& ui, AppState& state, const ImRect& r);
     void radar(Ui& ui, AppState& state, const ImRect& r);
+    void aim(Ui& ui, AppState& state, const ImRect& r);
     void slotDetails(Ui& ui, AppState& state, const ImRect& r);
     render::ViewportFrame beginFrame(Ui& ui, const ImRect& img, const Orbit& orbit, core::Vec3 target, float fovY);
     void present(Ui& ui, AppState& state, const ImRect& r, const ImRect& img, const render::ViewportFrame& f, const Hit& h);
@@ -38,18 +39,38 @@ private:
     bool homes_ = false;
 };
 
-// Tab Konfiguration: Slots, Profilblock, Einstellungen, Hotkeys.
-class ConfigTab {
+// Tab Zielen: Allgemein-, Bewegungs- und Ziel-Karte mit Hotkey-Capture für die Aim-Taste.
+class AimTab {
 public:
     void draw(Ui& ui, AppState& state, const ImRect& area);
     bool capturing() const { return capture_ >= 0; }
+
+private:
+    int capture_ = -1;
+};
+
+// Tab Sonstiges: Overlay-, Anzeige-, Darstellungs- und Hilfe-Karte.
+class MiscTab {
+public:
+    void draw(Ui& ui, AppState& state, const ImRect& area);
+    bool capturing() const { return capture_ >= 0; }
+
+private:
+    int capture_ = -1;
+};
+
+// Tab Konfiguration: Slots, Datei-Karte, Profilblock.
+class ConfigTab {
+public:
+    void draw(Ui& ui, AppState& state, const ImRect& area);
+    bool capturing() const { return false; }
 
 private:
     enum class NameMode { Create, Rename };
     enum class Action { None, Save, Load, Duplicate, Import, Export };
     void openNameModal(NameMode mode, const char* initial);
     void slots(Ui& ui, AppState& state, const ImRect& r, Action& action);
-    void settings(Ui& ui, AppState& state, const ImRect& r);
+    void profile(Ui& ui, AppState& state, const ImRect& r);
     void modals(Ui& ui, AppState& state);
     void report(AppState& state, Ui& ui, const cfg::LoadResult& r, core::S okText, const std::string& name);
 
@@ -57,7 +78,6 @@ private:
     bool deleteOpen_ = false, nameOpen_ = false, nameInvalid_ = false, nameFocus_ = false;
     NameMode nameMode_ = NameMode::Create;
     char name_[48] = "";
-    int capture_ = -1;  // Hotkey, der gerade neu belegt wird
 };
 
 // Anmeldeschirm: einzige Ansicht, solange niemand angemeldet ist.
@@ -78,9 +98,13 @@ private:
     void notice(Ui& ui, AppState& state, ImVec2 display);
 
     PreviewPanel preview_;
+    AimTab aim_;
+    MiscTab misc_;
     ConfigTab config_;
     LoginScreen login_;
     bool reserved_ = false;
+    int lastTab_ = -1;        // für den Seitenübergang
+    double tabSince_ = 0.0;
 };
 
 ImGuiKey keyFromName(const char* name);

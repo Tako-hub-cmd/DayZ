@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <cstddef>
 #include <cstdio>
 #include <ctime>
@@ -19,7 +20,8 @@ namespace fs = std::filesystem;
 
 fs::path toPath(const std::string& utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
-enum class Type { Bool, Int, Float, BoolArray, Color, Text };
+// TextList: bis zu count Bezeichner (Buchstaben, Ziffern, Unterstrich) mit höchstens max Zeichen, ohne Dopplung.
+enum class Type { Bool, Int, Float, BoolArray, Color, Text, TextList };
 
 // Eine Zeile je Schlüssel: Abschnitt ("" = Wurzel), Name, Typ, Grenzwerte, Lage im Profil.
 // Diese Tabelle ist die einzige Quelle für Lesen, Schreiben, Prüfen und das JSON-Schema.
@@ -83,6 +85,7 @@ const Field kFields[] = {
     F("loot", "corpses", Bool, 0, 1, loot.corpses, 1),
     F("loot", "filter", Text, 0, 63, loot.filter, 64),
     F("loot", "maxHits", Float, 10, 500, loot.maxHits, 1),
+    F("loot", "items", TextList, 1, kLootItemLength - 1, loot.items, kLootItemsMax),
 
     F("world", "grass", Bool, 0, 1, world.grass, 1),
     F("world", "timeOfDay", Float, 0, 24, world.timeOfDay, 1),
@@ -111,12 +114,32 @@ const Field kFields[] = {
     F("radar", "vehicleColor", Color, 0, 0, radar.vehicleColor, 1),
     F("radar", "altitude", Bool, 0, 1, radar.altitude, 1),
     F("radar", "background", Float, 0, 100, radar.background, 1),
+
+    F("aim", "enabled", Bool, 0, 1, aim.enabled, 1),
+    F("aim", "key", Text, 0, 31, aim.key, 32),
+    F("aim", "mode", Int, 0, 1, aim.mode, 1),
+    F("aim", "fovRadius", Float, 20, 600, aim.fovRadius, 1),
+    F("aim", "drawFov", Bool, 0, 1, aim.drawFov, 1),
+    F("aim", "smoothing", Float, 1, 10, aim.smoothing, 1),
+    F("aim", "deadZone", Float, 0, 40, aim.deadZone, 1),
+    F("aim", "delay", Float, 0, 300, aim.delay, 1),
+    F("aim", "jitter", Float, 0, 8, aim.jitter, 1),
+    F("aim", "curve", Int, 0, 2, aim.curve, 1),
+    F("aim", "bone", Int, 0, 3, aim.bone, 1),
+    F("aim", "leadTarget", Bool, 0, 1, aim.leadTarget, 1),
+    F("aim", "bulletDrop", Bool, 0, 1, aim.bulletDrop, 1),
+    F("aim", "flightTime", Bool, 0, 1, aim.flightTime, 1),
+    F("aim", "forceLos", Bool, 0, 1, aim.forceLos, 1),
+    F("aim", "priority", Int, 0, 2, aim.priority, 1),
+    F("aim", "lockTarget", Bool, 0, 1, aim.lockTarget, 1),
+    F("aim", "onInfected", Bool, 0, 1, aim.onInfected, 1),
+    F("aim", "maxDistance", Float, 50, 1000, aim.maxDistance, 1),
 };
 
 #undef BOX
 #undef F
 
-const char* const kSections[] = {"players", "infected", "loot", "world", "radar"};
+const char* const kSections[] = {"players", "infected", "loot", "world", "aim", "radar"};
 
 template <class T>
 T& at(Profile& p, size_t offset) {
@@ -286,6 +309,22 @@ LoadResult readValue(const Field& f, const json& v, const std::string& where, Pr
             std::snprintf(&at<char>(p, f.offset), static_cast<size_t>(f.count), "%s", text.c_str());
             break;
         }
+        case Type::TextList: {
+            if (!v.is_array() || static_cast<int>(v.size()) > f.count) return fail(LoadStatus::Invalid, where);
+            const size_t width = static_cast<size_t>(f.max) + 1;
+            char* dst = &at<char>(p, f.offset);
+            std::memset(dst, 0, width * static_cast<size_t>(f.count));
+            for (size_t i = 0; i < v.size(); ++i) {
+                if (!v[i].is_string()) return fail(LoadStatus::Invalid, where);
+                const std::string text = v[i].get<std::string>();
+                if (text.empty() || text.size() >= width || text.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+                    return fail(LoadStatus::Invalid, where);
+                for (size_t k = 0; k < i; ++k)
+                    if (text == dst + k * width) return fail(LoadStatus::Invalid, where);  // doppelt
+                std::memcpy(dst + i * width, text.c_str(), text.size());
+            }
+            break;
+        }
     }
     return {};
 }
@@ -337,6 +376,13 @@ json writeProfile(const Profile& p) {
             }
             case Type::Color: target = formatColor(at<Rgb>(p, f.offset)); break;
             case Type::Text: target = std::string(&at<char>(p, f.offset)); break;
+            case Type::TextList: {
+                target = json::array();
+                const size_t width = static_cast<size_t>(f.max) + 1;
+                const char* src = &at<char>(p, f.offset);
+                for (int i = 0; i < f.count && src[static_cast<size_t>(i) * width]; ++i) target.push_back(std::string(src + static_cast<size_t>(i) * width));
+                break;
+            }
         }
     }
     return j;
@@ -423,6 +469,10 @@ bool saveProfile(const std::string& path, const Profile& profile) { return write
 LoadResult loadPrefs(const std::string& path, Prefs& out) {
     std::string text;
     if (!readText(path, text)) return fail(LoadStatus::NotFound, path);
+    return parsePrefs(text, out);
+}
+
+LoadResult parsePrefs(const std::string& text, Prefs& out) {
     json j = json::parse(text, nullptr, false, true);
     if (j.is_discarded() || !j.is_object()) return fail(LoadStatus::Corrupt, "");
     if (!j.contains("version") || !j["version"].is_number_integer()) return fail(LoadStatus::Invalid, "version");
@@ -466,19 +516,65 @@ LoadResult loadPrefs(const std::string& path, Prefs& out) {
             p.hotkeys[i] = keys[static_cast<size_t>(i)].get<std::string>();
         }
     }
+    auto str = [&](const char* key, std::string& v, size_t maxLen) {
+        if (!j.contains(key)) return true;
+        if (!j[key].is_string()) return false;
+        auto s = j[key].get<std::string>();
+        if (s.size() > maxLen) return false;
+        v = s;
+        return true;
+    };
+    if (!str("overlayKey", p.overlayKey, 24)) return fail(LoadStatus::Invalid, "overlayKey");
+    if (!str("clickThroughKey", p.clickThroughKey, 24)) return fail(LoadStatus::Invalid, "clickThroughKey");
+    if (!str("panicKey", p.panicKey, 24)) return fail(LoadStatus::Invalid, "panicKey");
+    if (!integer("monitor", p.monitor, 0, 7)) return fail(LoadStatus::Invalid, "monitor");
+    if (!boolean("statsOverlay", p.statsOverlay)) return fail(LoadStatus::Invalid, "statsOverlay");
+    if (!boolean("entityCounter", p.entityCounter)) return fail(LoadStatus::Invalid, "entityCounter");
+    if (!boolean("debugView", p.debugView)) return fail(LoadStatus::Invalid, "debugView");
+    if (!boolean("notifications", p.notifications)) return fail(LoadStatus::Invalid, "notifications");
+    if (!integer("colorScheme", p.colorScheme, 0, 3)) return fail(LoadStatus::Invalid, "colorScheme");
+    if (j.contains("accentColor") && (!j["accentColor"].is_string() || !parseColor(j["accentColor"].get<std::string>(), p.accentColor)))
+        return fail(LoadStatus::Invalid, "accentColor");
+    if (!boolean("particles", p.particles)) return fail(LoadStatus::Invalid, "particles");
+    if (j.contains("glowIntensity")) {
+        if (!j["glowIntensity"].is_number()) return fail(LoadStatus::Invalid, "glowIntensity");
+        const float glow = j["glowIntensity"].get<float>();
+        if (!(glow >= 0.0f && glow <= 1.0f)) return fail(LoadStatus::Invalid, "glowIntensity");
+        p.glowIntensity = glow;
+    }
+    if (j.contains("blurStrength")) {
+        if (!j["blurStrength"].is_number()) return fail(LoadStatus::Invalid, "blurStrength");
+        const float blur = j["blurStrength"].get<float>();
+        if (!(blur >= 0.0f && blur <= 1.0f)) return fail(LoadStatus::Invalid, "blurStrength");
+        p.blurStrength = blur;
+    }
+    if (!boolean("menuCentered", p.menuCentered) || !integer("menuX", p.menuX, -100000, 100000) || !integer("menuY", p.menuY, -100000, 100000)) return fail(LoadStatus::Invalid, "menu");
     out = p;
     return {};
 }
 
-bool savePrefs(const std::string& path, const Prefs& p) {
+bool savePrefs(const std::string& path, const Prefs& p) { return writeText(path, serializePrefs(p)); }
+
+std::string serializePrefs(const Prefs& p) {
     json j = {{"version", kSchemaVersion},       {"language", p.language},   {"scale", p.scale},
                     {"reduceMotion", p.reduceMotion}, {"highContrast", p.highContrast}, {"grain", p.grain},
                     {"backend", p.backend},           {"fpsLimit", static_cast<int>(p.fpsLimit)},
                     {"windowX", p.windowX},           {"windowY", p.windowY},     {"windowW", p.windowW},
-                    {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot}};
+                    {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot},
+                    {"overlayKey", p.overlayKey},     {"clickThroughKey", p.clickThroughKey}, {"panicKey", p.panicKey},
+                    {"monitor", p.monitor},           {"statsOverlay", p.statsOverlay},       {"entityCounter", p.entityCounter},
+                    {"debugView", p.debugView},       {"notifications", p.notifications},     {"colorScheme", p.colorScheme}};
     j["hotkeys"] = json::array();
     for (const std::string& key : p.hotkeys) j["hotkeys"].push_back(key);
-    return writeText(path, j.dump(2) + "\n");
+    j["accentColor"] = formatColor(p.accentColor);
+    j["particles"] = p.particles;
+    // Auf drei Stellen runden, damit 0.6f nicht als 0.6000000238 in der Datei steht.
+    j["glowIntensity"] = std::round(static_cast<double>(p.glowIntensity) * 1000.0) / 1000.0;
+    j["blurStrength"] = std::round(static_cast<double>(p.blurStrength) * 1000.0) / 1000.0;
+    j["menuCentered"] = p.menuCentered;
+    j["menuX"] = p.menuX;
+    j["menuY"] = p.menuY;
+    return j.dump(2) + "\n";
 }
 
 std::string profileSchemaJson() {
@@ -493,6 +589,10 @@ std::string profileSchemaJson() {
             case Type::BoolArray: def = {{"type", "array"}, {"items", {{"type", "boolean"}}}, {"minItems", f.count}, {"maxItems", f.count}}; break;
             case Type::Color: def = {{"type", "string"}, {"pattern", "^#[0-9A-Fa-f]{6}$"}}; break;
             case Type::Text: def = {{"type", "string"}, {"maxLength", f.count - 1}}; break;
+            case Type::TextList:
+                def = {{"type", "array"}, {"maxItems", f.count}, {"uniqueItems", true},
+                       {"items", {{"type", "string"}, {"pattern", "^[A-Za-z0-9_]+$"}, {"minLength", 1}, {"maxLength", static_cast<int>(f.max)}}}};
+                break;
         }
         if (f.section[0])
             properties[f.section]["properties"][f.key] = def;

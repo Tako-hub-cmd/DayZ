@@ -155,8 +155,12 @@ ImU32 Ui::mix(ImU32 a, ImU32 b, float k) {
 ImFont* Ui::font(Font f) const {
     switch (f) {
         case Font::Title:
-        case Font::Caps:
             return fonts.semibold;
+        case Font::Caps:
+        case Font::Display:
+            return fonts.display ? fonts.display : fonts.semibold;
+        case Font::DisplayLarge:
+            return fonts.displayBold ? fonts.displayBold : fonts.semibold;
         case Font::Mono:
         case Font::MonoSmall:
             return fonts.mono;
@@ -172,18 +176,29 @@ float Ui::fontSize(Font f) const {
             return px(t.fontSmall);
         case Font::Caps:
             return px(t.fontCaps);
+        case Font::Display:
+            return px(15);
+        case Font::DisplayLarge:
+            return px(22);
         default:
             return px(t.fontBody);
     }
+}
+
+float Ui::tracking(Font f) const {
+    const float size = fontSize(f);
+    if (f == Font::Caps) return ImMax(1.0f, ImFloor(t.capsTracking * size + 0.5f));
+    if (f == Font::Display || f == Font::DisplayLarge) return ImMax(1.0f, ImFloor(0.04f * size + 0.5f));
+    return 0.0f;
 }
 
 ImVec2 Ui::measure(Font f, const char* begin, const char* end) const {
     if (!end) end = begin + std::strlen(begin);
     ImFont* fn = font(f);
     const float size = fontSize(f);
-    if (f != Font::Caps) return fn->CalcTextSizeA(size, FLT_MAX, 0.0f, begin, end);
-    // Versalien mit Sperrung: Zeichen einzeln setzen, Abstand auf ganze Pixel.
-    const float track = ImMax(1.0f, ImFloor(t.capsTracking * size + 0.5f));
+    const float track = tracking(f);
+    if (track <= 0.0f) return fn->CalcTextSizeA(size, FLT_MAX, 0.0f, begin, end);
+    // Gesperrt gesetzt: Zeichen einzeln, Abstand auf ganze Pixel.
     float w = 0;
     int n = 0;
     for (const char* p = begin; p < end; ++n) {
@@ -201,11 +216,11 @@ void Ui::text(ImVec2 pos, ImU32 color, Font f, const char* begin, const char* en
     ImFont* fn = font(f);
     const float size = fontSize(f);
     pos = ImVec2(ImFloor(pos.x), ImFloor(pos.y));
-    if (f != Font::Caps) {
+    const float track = tracking(f);
+    if (track <= 0.0f) {
         dl->AddText(fn, size, pos, col(color), begin, end);
         return;
     }
-    const float track = ImMax(1.0f, ImFloor(t.capsTracking * size + 0.5f));
     for (const char* p = begin; p < end;) {
         unsigned int c = 0;
         const int len = ImTextCharFromUtf8(&c, p, end);
@@ -239,6 +254,24 @@ void Ui::textIn(const ImRect& r, Align align, ImU32 color, Font f, const char* b
 }
 
 void Ui::fill(const ImRect& r, ImU32 color, float rounding) { dl->AddRectFilled(r.Min, r.Max, col(color), rounding); }
+
+void Ui::gradient(const ImRect& r, ImU32 from, ImU32 to, float rounding, bool horizontal) {
+    const ImU32 a = col(from), b = col(to);
+    const int first = dl->VtxBuffer.Size;
+    dl->AddRectFilled(r.Min, r.Max, a, rounding);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, first, dl->VtxBuffer.Size, r.Min, horizontal ? ImVec2(r.Max.x, r.Min.y) : ImVec2(r.Min.x, r.Max.y), a, b);
+}
+
+void Ui::glow(const ImRect& r, ImU32 color, float rounding, float strength) {
+    const float a = t.glowStrength * strength;
+    if (a <= 0.0f) return;
+    fx.glow(dl, r.Min, r.Max, col(withAlpha(color, a)), rounding, px(t.glowSpread));
+}
+
+void Ui::shadow(const ImRect& r, float rounding, float opacity) {
+    const float drop = px(4);
+    fx.glow(dl, ImVec2(r.Min.x, r.Min.y + drop), ImVec2(r.Max.x, r.Max.y + drop), col(IM_COL32(0, 0, 0, static_cast<int>(ImSaturate(opacity) * 255.0f + 0.5f))), rounding, px(t.glowSpread) * 1.25f);
+}
 
 void Ui::stroke(const ImRect& r, ImU32 color, float rounding, float thickness) {
     const int n = ImMax(1, static_cast<int>(thickness + 0.5f));
@@ -313,6 +346,73 @@ float Ui::anim(ImGuiID id, float target, float milliseconds) {
         a.value = a.from + (a.to - a.from) * (1.0f - inv * inv * inv);
     }
     return a.value;
+}
+
+float Ui::spring(ImGuiID id, float target, float frequencyHz, float damping) {
+    AnimSlot& a = slot(id ^ 0x5B1C3A7u);
+    if (a.frame < 0) {
+        a.value = target;
+        a.velocity = 0.0f;
+    }
+    a.frame = frame_;
+    // Ein Frame-Sprung (Alt-Tab, Haltepunkt) würde die Integration sprengen: dann direkt ans Ziel.
+    if (reduceMotion || frequencyHz <= 0.0f || dt > 0.25f) {
+        a.value = target;
+        a.velocity = 0.0f;
+        return a.value;
+    }
+    const float omega = 6.28318530718f * frequencyHz;
+    float left = dt;
+    for (int i = 0; i < 32 && left > 0.0f; ++i) {
+        const float h = ImMin(left, 1.0f / 240.0f);
+        a.velocity += (-omega * omega * (a.value - target) - 2.0f * damping * omega * a.velocity) * h;
+        a.value += a.velocity * h;
+        left -= h;
+    }
+    if (ImFabs(a.value - target) < 0.0005f && ImFabs(a.velocity) < 0.01f) {
+        a.value = target;
+        a.velocity = 0.0f;
+    }
+    return a.value;
+}
+
+float Ui::ease(Ease e, float x) {
+    if (x <= 0.0f) return 0.0f;
+    if (x >= 1.0f) return 1.0f;
+    switch (e) {
+        case Ease::OutBack: {
+            const float c1 = 1.70158f, c3 = c1 + 1.0f, u = x - 1.0f;
+            return 1.0f + c3 * u * u * u + c1 * u * u;
+        }
+        case Ease::InOutQuint: {
+            if (x < 0.5f) return 16.0f * x * x * x * x * x;
+            const float u = -2.0f * x + 2.0f;
+            return 1.0f - u * u * u * u * u * 0.5f;
+        }
+        default: {
+            const float inv = 1.0f - x;
+            return 1.0f - inv * inv * inv;
+        }
+    }
+}
+
+void Ui::beginEnter(double since) {
+    enterSince_ = since;
+    enterIndex_ = 0;
+    entering_ = true;
+}
+
+void Ui::endEnter() {
+    entering_ = false;
+    alpha = 1.0f;
+}
+
+float Ui::enterNext() { return entering_ ? enterProgress(enterIndex_++) : 1.0f; }
+
+float Ui::enterProgress(int index) const {
+    if (reduceMotion || enterSince_ < 0.0 || t.animBase <= 0.0f) return 1.0f;
+    const float ms = static_cast<float>((time - enterSince_) * 1000.0) - static_cast<float>(index) * t.staggerMs;
+    return ease(Ease::OutCubic, ms / t.animBase);
 }
 
 Hit Ui::hit(ImGuiID id, const ImRect& r, bool disabled, bool focusable) {

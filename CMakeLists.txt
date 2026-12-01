@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(AnalyseOverlay VERSION 0.9.3 LANGUAGES CXX)
+project(AnalyseOverlay VERSION 0.9.3 LANGUAGES CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,7 @@ add_executable(AnalyseOverlay WIN32
     src/ui/TextEdit.cpp
     src/ui/Layout.cpp
     src/ui/Options.cpp
+    src/ui/Particles.cpp
     src/ui/controls/Toggle.cpp
     src/ui/controls/Button.cpp
     src/ui/controls/Slider.cpp
@@ -52,8 +53,11 @@ add_executable(AnalyseOverlay WIN32
     src/ui/screens/Shell.cpp
     src/ui/screens/Login.cpp
     src/ui/screens/PreviewPanel.cpp
+    src/ui/screens/AimTab.cpp
+    src/ui/screens/MiscTab.cpp
     src/ui/screens/ConfigTab.cpp
     res/app.manifest
+    res/app.rc
 )
 
 # Adresse des Anmeldedienstes (Cloudflare Worker). Muss dessen PUBLIC_ORIGIN entsprechen; Secrets liegen nur dort.

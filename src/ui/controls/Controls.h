@@ -36,6 +36,7 @@ protected:
         return h;
     }
     float anim(int channel, float target, float ms) { return ui_.anim(ui_.id(channel, id_), target, ms); }
+    float spring(int channel, float target, float hz = 6.0f, float damping = 0.72f) { return ui_.spring(ui_.id(channel, id_), target, hz, damping); }
 
     Ui& ui_;
     ImGuiID id_;
@@ -45,12 +46,13 @@ protected:
     const char* tip_ = nullptr;
 };
 
-// Viereckiger Schalter. Die Lage steckt in der Geometrie: Knopf links und hohl = aus, rechts und gefüllt = an.
+// Schalter als Pille. Die Lage trägt den Zustand: Knopf links = aus, Mitte = gemischt, rechts = an.
+// An: Akzentverlauf mit Glow, der Knopf federt in die Endlage.
 // Tastatur: Leertaste/Enter schaltet, Pfeil links = aus, Pfeil rechts = an.
 class Toggle : public Control<Toggle> {
 public:
     using Control::Control;
-    static ImVec2 size(const Ui& ui) { return ImVec2(ui.px(36), ui.px(18)); }
+    static ImVec2 size(const Ui& ui) { return ImVec2(ui.px(36), ui.px(20)); }
     Toggle& frozen(float progress) {  // hält die Animation an (Zustandsübersicht)
         frozen_ = progress;
         return *this;

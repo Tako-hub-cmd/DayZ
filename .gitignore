@@ -4,3 +4,5 @@ snapshots/
 vcpkg_installed/
 .vs/
 *.user
+web/tests/shots/
+build-host/

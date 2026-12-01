@@ -27,6 +27,7 @@
 #include "stub/StubProvider.h"
 #include "ui/AppState.h"
 #include "ui/Options.h"
+#include "ui/Particles.h"
 #include "ui/Ui.h"
 #include "ui/screens/Screens.h"
 
@@ -286,6 +287,7 @@ struct Harness {
     int width = 1600, height = 1000;
     float scale = 1.0f;
     int failures = 0;
+    theme::Tokens base;  // default.json, zum Zurücksetzen nach Theme-Wechseln im Test
 
     void check(bool ok, const char* what) {
         std::printf("%s  %s\n", ok ? "[ok]  " : "[FAIL]", what);
@@ -365,6 +367,32 @@ struct Harness {
         frame();
     }
 
+    // Zeichnet nur den übergebenen Inhalt auf schwarzem Grund. ui.dl zeigt auf die Vordergrund-Liste.
+    template <typename Fn>
+    Image paint(Fn&& fn) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+        io.DeltaTime = 1.0f / 60.0f;
+        time += 1.0 / 60.0;
+        ImGui::NewFrame();
+        ui.beginFrame(io.DeltaTime, time);
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("##paint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking);
+        ui.dl = ImGui::GetWindowDrawList();
+        fn(ui.dl);
+        ui.dl = nullptr;
+        ImGui::End();
+        ui.endFrame();
+        ImGui::Render();
+        updateTextures();
+        Image img;
+        img.resize(width, height);
+        for (size_t i = 3; i < img.px.size(); i += 4) img.px[i] = 255;
+        rasterize(ImGui::GetDrawData(), img, nullptr);
+        return img;
+    }
+
     void shot(const char* name) {
         frame();
         Image img;
@@ -386,10 +414,25 @@ struct Harness {
     }
 };
 
+// Sucht die Mitte eines Tab-Icons über das Verhalten: Klick, bis der Tab wechselt. Kennt keine Layoutmaße.
+ImVec2 findTabIcon(Harness& h, int index) {
+    const int other = index == 0 ? 1 : 0;
+    for (float y = 20; y <= 84; y += 8) {
+        for (float x = 100; x <= 900; x += 8) {
+            h.state.tab = other;
+            h.frame();
+            h.click(x, y);
+            if (h.state.tab == index) return ImVec2(x + 8, y);
+        }
+    }
+    return ImVec2(-1, -1);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const std::string assetDir = argc > 1 ? argv[1] : "assets";
+    const std::string fixtureDir = argc > 3 ? argv[3] : "tests/snapshot/fixtures";
     Harness h;
     h.outDir = argc > 2 ? argv[2] : "snapshots";
     std::filesystem::create_directories(h.outDir);
@@ -411,12 +454,46 @@ int main(int argc, char** argv) {
     h.ui.t = theme::defaults();
     h.check(theme::loadFromFile(assetDir + "/theme/default.json", h.ui.t, error), "Theme default.json gültig");
     theme::Tokens hc = theme::highContrast();
+    h.base = h.ui.t;
     h.check(theme::loadFromFile(assetDir + "/theme/high_contrast.json", hc, error), "Theme high_contrast.json gültig");
     h.check(theme::contrast(h.ui.t.text, h.ui.t.card) >= 7.0f, "Kontrast Text/Karte >= 7:1");
     h.check(theme::contrast(h.ui.t.textMuted, h.ui.t.card) >= 4.5f, "Kontrast muted/Karte >= 4.5:1");
     h.check(theme::contrast(h.ui.t.onAccent, h.ui.t.accent) >= 4.5f, "Kontrast Schrift auf Akzent >= 4.5:1");
     h.check(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh) >= 3.0f, "Fokusring auf hellster Karte >= 3:1");
     h.check(h.ui.t.focusRing != h.ui.t.accent, "Fokusring nicht in der Akzentfarbe");
+    h.check(h.ui.t.accent == theme::rgb(0xFF3355) && h.ui.t.radiusOuter == 12 && h.ui.t.radiusControl == 8, "Neon-Palette und runde Radien aus default.json");
+    h.check(theme::contrast(h.ui.t.accent, h.ui.t.card) >= 3.0f, "Kontrast Akzent/Karte >= 3:1");
+    {
+        bool presetsOk = true;
+        for (const theme::Color preset : theme::kAccentPresets) {
+            const theme::Tokens a = theme::withAccent(h.ui.t, preset);
+            presetsOk &= a.accent == preset && theme::contrast(a.onAccent, a.accent) >= 4.5f && theme::contrast(a.accent, a.card) >= 3.0f;
+        }
+        h.check(presetsOk, "Alle acht Akzent-Presets: Schrift >= 4,5:1, Akzent/Karte >= 3:1");
+        const theme::Tokens dark = theme::withAccent(h.ui.t, theme::rgb(0x300008));
+        h.check(theme::contrast(dark.accent, dark.card) >= 3.0f && theme::contrast(dark.onAccent, dark.accent) >= 4.5f, "Dunkler Eigen-Akzent wird aufgehellt");
+        bool sweepOk = true;  // jede Helligkeit: Schrift auf Akzent bleibt lesbar
+        for (std::uint32_t g = 0; g < 256; g += 5) {
+            const theme::Tokens a = theme::withAccent(h.ui.t, theme::rgb((g << 16) | (g << 8) | g));
+            sweepOk &= theme::contrast(a.onAccent, a.accent) >= 4.5f;
+        }
+        h.check(sweepOk, "Eigen-Akzent jeder Helligkeit: Schrift >= 4,5:1");
+        const theme::Tokens cyan = theme::withAccent(h.ui.t, theme::rgb(0x00E5FF));
+        h.check(cyan.accentMuted != h.ui.t.accentMuted && cyan.accentBright != h.ui.t.accentBright && cyan.modelRim != h.ui.t.modelRim, "Abgeleitete Farben folgen dem Akzent");
+        h.check(hc.glowStrength == 0.0f && theme::contrast(hc.onAccent, hc.accent) >= 7.0f, "Hochkontrast: kein Glow, Schrift auf Akzent >= 7:1");
+    }
+    {
+        cfg::Prefs pr;
+        h.check(cfg::parsePrefs("{\"version\":4,\"accentColor\":\"rot\"}", pr).status == cfg::LoadStatus::Invalid, "Ungültige Akzentfarbe in prefs.json abgelehnt");
+        h.check(cfg::parsePrefs("{\"version\":4,\"glowIntensity\":3}", pr).status == cfg::LoadStatus::Invalid, "Glow-Intensität außerhalb 0..1 abgelehnt");
+        cfg::Prefs custom;
+        custom.accentColor = cfg::rgb(0x00E5FF);
+        custom.particles = false;
+        custom.glowIntensity = 0.25f;
+        const cfg::LoadResult rt = cfg::parsePrefs(cfg::serializePrefs(custom), pr);
+        h.check(rt.status == cfg::LoadStatus::Ok && pr.accentColor == custom.accentColor && !pr.particles && pr.glowIntensity == 0.25f, "Akzent, Partikel, Glow: Round-Trip in prefs.json");
+        h.check(cfg::Prefs{}.accentColor == theme::rgb(0xFF3355), "Standard-Akzent ist Neon-Rot");
+    }
     std::printf("       Text/Karte %.2f, muted/Karte %.2f, muted/Karte hoch %.2f, Ring/Karte hoch %.2f\n", static_cast<double>(theme::contrast(h.ui.t.text, h.ui.t.card)),
                 static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.card)), static_cast<double>(theme::contrast(h.ui.t.textMuted, h.ui.t.cardHigh)),
                 static_cast<double>(theme::contrast(h.ui.t.focusRing, h.ui.t.cardHigh)));
@@ -424,6 +501,14 @@ int main(int argc, char** argv) {
     std::string fontLog;
     h.ui.fonts = assets::loadFonts(io.Fonts, assetDir, h.ui.t.textGamma, fontLog);
     h.check(h.ui.fonts.regular && h.ui.fonts.semibold && h.ui.fonts.mono, "Schriften geladen (FreeType)");
+    h.check(h.ui.fonts.display && h.ui.fonts.displayBold && fontLog.find("Rajdhani") == std::string::npos, "Display-Schrift geladen (Rajdhani), kein Fallback");
+    h.check(h.ui.font(ui::Font::Caps) == h.ui.fonts.display && h.ui.font(ui::Font::Display) == h.ui.fonts.display && h.ui.font(ui::Font::DisplayLarge) == h.ui.fonts.displayBold, "Kartenköpfe und Titel nutzen die Display-Schrift");
+    h.check(h.ui.font(ui::Font::Body) == h.ui.fonts.regular && h.ui.font(ui::Font::Mono) == h.ui.fonts.mono, "Fließtext bleibt Inter, Zahlen bleiben JetBrains Mono");
+    h.check(h.ui.fontSize(ui::Font::Display) == 15.0f && h.ui.fontSize(ui::Font::DisplayLarge) == 22.0f && h.ui.fontSize(ui::Font::Caps) == 12.0f, "Display-Größen 15 / 22 px, Kartenköpfe 12 px");
+    {
+        const float tight = h.ui.fonts.display->CalcTextSizeA(15.0f, FLT_MAX, 0.0f, "NEXUS").x;
+        h.check(h.ui.measure(ui::Font::Display, "NEXUS").x > tight, "Display-Schrift ist gesperrt gesetzt");
+    }
     h.applyScale(1.0f, 1600, 1000);
 
     // Konfiguration: Migration, Schema-Prüfung, defekte Dateien.
@@ -584,7 +669,7 @@ int main(int argc, char** argv) {
         h.check(auth::initials("Test Nutzer") == "TN" && auth::initials("x_y.z") == "XY" && auth::initials("") == "?" && auth::initials("\xD0\x92\xD1\x8B") == "\xD0\x92", "Initialen aus dem Anzeigenamen");
     }
 
-    // Sechs Tabs, jede Option genau einmal, in genau einem Tab.
+    // Acht Tabs, jede Option genau einmal, in genau einem Tab.
     {
         std::set<size_t> offsets;
         std::set<std::pair<int, int>> labels;
@@ -602,12 +687,13 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        std::printf("       %d Optionen in 5 Tabs, dazu der Tab Konfiguration\n", options);
-        h.check(ui::kTabCount == 6 && unique, "Sechs Tabs; kein Wert und kein Label doppelt oder im falschen Tab");
+        std::printf("       %d Optionen in 5 Tabs, dazu Zielen, Sonstiges und Konfiguration\n", options);
+        h.check(ui::kTabCount == 8 && unique, "Acht Tabs; kein Wert und kein Label doppelt oder im falschen Tab");
     }
 
     // Jeder Tab: Bild, Tab-Reihenfolge, Allokationen, CPU-Zeit.
-    static const char* const names[6] = {"01_spieler", "02_infizierte", "03_loot", "04_welt", "05_radar", "06_konfiguration"};
+    static const char* const names[8] = {"01_spieler", "02_infizierte", "03_loot", "04_welt", "05_zielen", "06_radar", "07_sonstiges", "08_konfiguration"};
+    static_assert(ui::kTabCount == 8);
     double worst = 0;
     long long allocs = 0;
     bool tabOrderOk = true;
@@ -631,8 +717,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 120; ++i) worst = std::max(worst, h.frame());
         allocs += g_allocations - before;
     }
-    h.check(tabOrderOk, "Tab-Reihenfolge in allen sechs Tabs vollständig, ohne Dopplung, zyklisch");
-    std::printf("       UI-Aufbau: Maximum %.3f ms, Allokationen in 6 x 120 Frames: %lld\n", worst, allocs);
+    h.check(tabOrderOk, "Tab-Reihenfolge in allen acht Tabs vollständig, ohne Dopplung, zyklisch");
+    std::printf("       UI-Aufbau: Maximum %.3f ms, Allokationen in 8 x 120 Frames: %lld\n", worst, allocs);
     h.check(allocs == 0, "Keine Allokation im Frame-Pfad der UI (alle Tabs)");
     h.check(worst < 16.0, "UI-Aufbau unter 16 ms (nur CPU-Anteil der UI)");
 
@@ -650,7 +736,9 @@ int main(int argc, char** argv) {
     h.key(ImGuiKey_Tab);  // Abmelden
     h.key(ImGuiKey_Tab);  // Avatar
     h.key(ImGuiKey_Tab);  // Boxes
+    const int sparksOff = h.ui.particles.alive();
     h.key(ImGuiKey_Space);
+    h.check(h.ui.particles.alive() <= sparksOff + 1, "Ausschalten löst keine Funken aus");
     h.frames(20);
     h.check(!h.state.profile.players.box.enabled, "Leertaste schaltet Boxes");
     h.shot("07_spieler_unteroptionen_deaktiviert");
@@ -659,7 +747,9 @@ int main(int argc, char** argv) {
     const ImGuiID afterDisabled = h.ui.focus.current();
     h.key(ImGuiKey_Tab, false, true);
     h.check(h.ui.focus.current() == atBoxes && afterDisabled != atBoxes, "Deaktivierte Unteroptionen werden beim Tabben übersprungen");
+    const int sparksOn = h.ui.particles.alive();
     h.key(ImGuiKey_Space);
+    h.check(h.ui.particles.alive() >= sparksOn + 6, "Einschalten löst Funken aus");
     h.frames(20);
     h.key(ImGuiKey_Tab);  // Filled
     h.key(ImGuiKey_Tab);  // Ecken-Stil
@@ -777,6 +867,298 @@ int main(int argc, char** argv) {
     const float v0 = h.ui.anim(4242, 0.0f, 160.0f);
     const float v1 = h.ui.anim(4242, 1.0f, 160.0f);
     h.check(v0 == 0.0f && v1 == 1.0f, "Bewegung reduzieren: Animation springt direkt zum Ziel");
+
+    // ---- Bewegung: Feder, Easing, Tab-Übergang
+    {
+        h.ui.t = h.base;
+        h.ui.reduceMotion = false;
+        h.applyScale(1.0f, 1600, 1000);
+        h.frame();
+        float v = h.ui.spring(777, 0.0f);
+        for (int i = 0; i < 60; ++i) v = h.ui.spring(777, 1.0f);
+        h.check(std::fabs(v - 1.0f) < 0.01f, "Feder erreicht das Ziel in 1 s");
+        h.ui.spring(771, 0.0f);
+        const float early = h.ui.spring(771, 1.0f);  // ein Frame bei 60 fps
+        h.check(early > 0.0f && early < 0.5f, "Feder läuft an, statt zu springen");
+        float peak = h.ui.spring(778, 0.0f, 6.0f, 0.5f);
+        for (int i = 0; i < 60; ++i) peak = std::max(peak, h.ui.spring(778, 1.0f, 6.0f, 0.5f));
+        h.check(peak > 1.05f && peak < 1.3f, "Feder mit Dämpfung 0,5 schwingt leicht über");
+        h.ui.spring(779, 0.0f);
+        const float savedDt = h.ui.dt;
+        h.ui.dt = 2.0f;
+        const float jump = h.ui.spring(779, 1.0f);
+        h.ui.dt = savedDt;
+        h.check(std::isfinite(jump) && jump >= 0.0f && jump <= 1.3f, "Feder bleibt bei einem Frame-Sprung von 2 s stabil");
+        h.ui.spring(780, 0.0f);
+        h.ui.reduceMotion = true;
+        h.check(h.ui.spring(780, 5.0f) == 5.0f, "Bewegung reduzieren: Feder springt direkt zum Ziel");
+        h.ui.reduceMotion = false;
+        bool easeOk = true;
+        for (const ui::Ease e : {ui::Ease::OutCubic, ui::Ease::OutBack, ui::Ease::InOutQuint})
+            easeOk &= ui::Ui::ease(e, 0.0f) == 0.0f && ui::Ui::ease(e, 1.0f) == 1.0f && ui::Ui::ease(e, -1.0f) == 0.0f && ui::Ui::ease(e, 2.0f) == 1.0f;
+        h.check(easeOk && ui::Ui::ease(ui::Ease::OutBack, 0.7f) > 1.0f && ui::Ui::ease(ui::Ease::OutCubic, 0.5f) == 0.875f, "Easing: Endpunkte exakt, OutBack schwingt über");
+
+        h.state.tab = 0;
+        h.frames(90);
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(5) == 1.0f, "Ohne Tabwechsel sind alle Karten voll sichtbar");
+        h.state.tab = 2;
+        h.frame();
+        h.check(h.ui.enterProgress(0) < 0.3f && h.ui.enterProgress(2) == 0.0f, "Tabwechsel: Karten starten ausgeblendet");
+        h.frames(5);
+        h.check(h.ui.enterProgress(0) > h.ui.enterProgress(1) && h.ui.enterProgress(1) > h.ui.enterProgress(2) && h.ui.enterProgress(2) > 0.0f, "Tabwechsel: Karten erscheinen gestaffelt");
+        h.frames(60);
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(5) == 1.0f, "Tabwechsel: nach dem Übergang voll sichtbar");
+        h.ui.reduceMotion = true;
+        h.state.tab = 3;
+        h.frame();
+        h.check(h.ui.enterProgress(0) == 1.0f && h.ui.enterProgress(3) == 1.0f, "Bewegung reduzieren: Tabwechsel ohne Übergang");
+        h.ui.reduceMotion = false;
+        h.state.tab = 0;
+        h.frames(60);
+    }
+
+    // ---- Partikel
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        struct Probe {
+            int count = 0;
+            bool finite = true;
+            float sumX = 0, sumY = 0;
+            static void visit(ImVec2 pos, void* ctx) {
+                Probe& pr = *static_cast<Probe*>(ctx);
+                ++pr.count;
+                pr.finite &= std::isfinite(pos.x) && std::isfinite(pos.y);
+                pr.sumX += pos.x;
+                pr.sumY += pos.y;
+            }
+        };
+        const long long allocsBefore = g_allocations;
+        ui::Particles p;
+        h.check(p.alive() == 0, "Partikel: leerer Pool am Anfang");
+        p.burst(ImVec2(300, 300), IM_COL32_WHITE, 10);
+        h.check(p.alive() == 10, "Burst erzeugt die verlangte Anzahl");
+        p.burst(ImVec2(300, 300), IM_COL32_WHITE, 500);
+        h.check(p.alive() == ui::Particles::kMax, "Partikel-Pool ist auf 128 begrenzt");
+        p.update(2.0f);
+        Probe probe;
+        p.forEach(&Probe::visit, &probe);
+        h.check(probe.finite && probe.count == p.alive() && std::fabs(probe.sumX / static_cast<float>(std::max(1, probe.count)) - 300.0f) < 40.0f, "Partikel bleiben bei einem Frame-Sprung endlich und in der Nähe");
+        for (int i = 0; i < 60; ++i) p.update(1.0f / 60.0f);
+        h.check(p.alive() == 0, "Bursts verlöschen nach spätestens 1 s");
+
+        ui::Particles a, b;
+        const ImRect area(0, 0, 1600, 1000);
+        for (int i = 0; i < 600; ++i) {
+            a.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+            a.update(1.0f / 60.0f);
+            b.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+            b.update(1.0f / 60.0f);
+        }
+        Probe pa, pb;
+        a.forEach(&Probe::visit, &pa);
+        b.forEach(&Probe::visit, &pb);
+        h.check(a.alive() > 20 && a.alive() <= 96, "Hintergrund-Glut: nach 10 s zwischen 20 und 96 Partikeln");
+        h.check(pa.count == pb.count && pa.sumX == pb.sumX && pa.sumY == pb.sumY, "Partikel sind deterministisch (fester Startwert)");
+        ui::Particles rise;  // frisch erzeugte Glut, in 0,5 s stirbt noch nichts
+        for (int i = 0; i < 60; ++i) rise.ambient(area, 1.0f / 60.0f, IM_COL32_WHITE);
+        Probe start, later;
+        rise.forEach(&Probe::visit, &start);
+        for (int i = 0; i < 30; ++i) rise.update(1.0f / 60.0f);
+        rise.forEach(&Probe::visit, &later);
+        h.check(start.count > 5 && later.count == start.count && later.sumY < start.sumY - 5.0f * static_cast<float>(start.count), "Glut steigt auf");
+        h.check(g_allocations == allocsBefore, "Partikel allokieren nichts");
+
+        ui::Particles shown;
+        shown.burst(ImVec2(300, 300), IM_COL32_WHITE, 10);
+        const Image img = h.paint([&](ImDrawList* dl) { shown.draw(dl, h.ui.fx, ui::Particles::Layer::Burst, 1.0f); });
+        int lit = 0;
+        for (int y = 290; y < 310; ++y)
+            for (int x = 290; x < 310; ++x) lit += img.px[(static_cast<size_t>(y) * img.w + x) * 4] > 40 ? 1 : 0;
+        h.check(lit > 10, "Burst ist am Auslöseort sichtbar");
+        const Image none = h.paint([&](ImDrawList* dl) { shown.draw(dl, h.ui.fx, ui::Particles::Layer::Ambient, 1.0f); });
+        h.check(none.px[(static_cast<size_t>(300) * none.w + 300) * 4] == 0, "Burst-Partikel liegen nicht in der Hintergrund-Ebene");
+
+        // Zeit für vollen Pool: Update + Zeichnen.
+        ui::Particles full;
+        double best = 1e9;
+        h.paint([&](ImDrawList* dl) {
+            for (int run = 0; run < 20; ++run) {
+                full.burst(ImVec2(800, 500), IM_COL32_WHITE, 128);
+                const auto t0 = std::chrono::steady_clock::now();
+                full.update(1.0f / 60.0f);
+                full.draw(dl, h.ui.fx, ui::Particles::Layer::Burst, 1.0f);
+                best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            }
+        });
+        std::printf("       Partikel: %.4f ms für 128 Stück (Update + Zeichnen)\n", best);
+        h.check(best < 0.05, "Partikel: voller Pool unter 0,05 ms");
+
+        // In der Shell: aus -> leer, an -> Glut.
+        h.state.tab = 0;
+        h.ui.particlesOn = false;
+        h.frames(30);
+        h.check(h.ui.particles.alive() == 0, "Partikel aus: Pool leer");
+        h.ui.particlesOn = true;
+        h.frames(600);
+        h.check(h.ui.particles.alive() > 0, "Partikel an: Hintergrund-Glut läuft");
+        h.ui.reduceMotion = true;
+        h.frames(5);
+        h.check(h.ui.particles.alive() == 0, "Bewegung reduzieren: keine Partikel");
+        h.ui.reduceMotion = false;
+    }
+
+    // ---- Toggle und Checkbox
+    {
+        h.ui.t = h.base;
+        h.ui.reduceMotion = false;
+        h.applyScale(1.0f, 1600, 1000);
+        bool on = true, off = false;
+        const ImRect r1(200, 200, 236, 220), r2(200, 260, 236, 280);
+        h.check(ui::Toggle::size(h.ui).x == 36.0f && ui::Toggle::size(h.ui).y == 20.0f, "Toggle misst 36 x 20");
+        Image img;
+        auto drawBoth = [&] {
+            img = h.paint([&](ImDrawList*) {
+                ui::Toggle(h.ui, 9101).draw(r1, on);
+                ui::Toggle(h.ui, 9102).draw(r2, off);
+            });
+        };
+        auto px = [&](int x, int y, int c) { return static_cast<int>(img.px[(static_cast<size_t>(y) * img.w + x) * 4 + c]); };
+        for (int i = 0; i < 60; ++i) drawBoth();
+        h.check(px(218, 195, 0) > 12 && px(218, 255, 0) == 0, "Toggle an glüht, aus nicht");
+        h.check(px(230, 210, 1) > 200 && px(207, 210, 0) > 200 && px(207, 210, 1) < 150, "Toggle an: heller Knopf rechts auf Akzentspur");
+        h.check(px(206, 270, 1) > 90 && px(206, 270, 1) < 190 && px(228, 270, 1) < 48, "Toggle aus: gedämpfter Knopf links auf dunkler Spur");
+        h.check(px(201, 261, 0) == 0 && px(235, 279, 0) == 0 && px(205, 270, 1) > 60, "Toggle ist eine Pille (Ecken frei)");
+        on = false;
+        drawBoth();
+        h.check(px(224, 210, 1) > 150 && px(206, 210, 1) < 90, "Toggle-Knopf fährt, statt zu springen");  // nach einem Frame noch rechts der Mitte
+        for (int i = 0; i < 60; ++i) drawBoth();
+        h.check(px(206, 210, 1) > 90 && px(230, 210, 1) < 48 && px(218, 195, 0) == 0, "Toggle-Knopf erreicht die Endlage, Glow erlischt");
+
+        ui::Check checked = ui::Check::On, empty = ui::Check::Off;
+        const ImRect c1(300, 200, 316, 216), c2(300, 260, 316, 276);
+        for (int i = 0; i < 40; ++i)
+            img = h.paint([&](ImDrawList*) {
+                ui::Checkbox(h.ui, 9103).draw(c1, checked);
+                ui::Checkbox(h.ui, 9104).draw(c2, empty);
+            });
+        h.check(px(303, 203, 0) > 200 && px(303, 203, 1) < 150 && px(303, 263, 0) < 48 && px(300, 200, 0) == 0, "Checkbox: an in Akzent, aus dunkel, runde Ecken");
+    }
+
+    // ---- Logo und Icons
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        // Referenz: das gelieferte Logo (PAM, RGBA, 64 x 64).
+        std::vector<unsigned char> ref;
+        {
+            std::ifstream in(fixtureDir + "/nexus-mark-64.pam", std::ios::binary);
+            std::string line;
+            while (std::getline(in, line) && line != "ENDHDR") {
+            }
+            ref.resize(64 * 64 * 4);
+            in.read(reinterpret_cast<char*>(ref.data()), static_cast<std::streamsize>(ref.size()));
+            h.check(static_cast<bool>(in), "Logo-Referenz gelesen");
+        }
+        const Image logo = h.paint([&](ImDrawList* dl) { assets::drawLogo(dl, ImVec2(100, 100), 64.0f, IM_COL32(0, 255, 0, 255), IM_COL32(255, 0, 0, 255)); });
+        int inkBoth = 0, inkAny = 0, lineBoth = 0, lineAny = 0;
+        for (int y = 0; y < 64; ++y) {
+            for (int x = 0; x < 64; ++x) {
+                const unsigned char* r = &ref[static_cast<size_t>(y * 64 + x) * 4];
+                const unsigned char* d = &logo.px[(static_cast<size_t>(y + 100) * logo.w + static_cast<size_t>(x + 100)) * 4];
+                const bool refLine = r[3] > 128 && r[0] > 190 && r[1] < 120;
+                const bool refInk = r[3] > 128 && !refLine && std::abs(r[0] - r[1]) < 16;
+                const bool gotLine = d[0] > 128 && d[1] < 128;
+                const bool gotInk = d[1] > 128 && d[0] < 128;
+                inkBoth += refInk && gotInk;
+                inkAny += refInk || gotInk;
+                lineBoth += refLine && gotLine;
+                lineAny += refLine || gotLine;
+            }
+        }
+        const float inkIou = static_cast<float>(inkBoth) / static_cast<float>(std::max(1, inkAny)), lineIou = static_cast<float>(lineBoth) / static_cast<float>(std::max(1, lineAny));
+        std::printf("       Logo: IoU N/Rahmen %.3f, Linie %.3f\n", inkIou, lineIou);
+        h.check(inkIou >= 0.85f, "Logo: N und Rahmen decken sich mit nexus-mark-64.png (IoU >= 0,85)");
+        h.check(lineIou >= 0.75f, "Logo: Linie deckt sich (IoU >= 0,75)");
+
+        bool inside = true, visible = true;
+        for (int i = 0; i < static_cast<int>(assets::Icon::Count_); ++i) {
+            const Image img = h.paint([&](ImDrawList* dl) { assets::drawIcon(dl, static_cast<assets::Icon>(i), ImVec2(100, 100), 48.0f, IM_COL32_WHITE, 3.5f); });
+            int lit = 0;
+            for (int y = 80; y < 170; ++y) {
+                for (int x = 80; x < 170; ++x) {
+                    if (img.px[(static_cast<size_t>(y) * img.w + x) * 4] < 24) continue;
+                    ++lit;
+                    if (x < 99 || y < 99 || x > 148 || y > 148) inside = false;
+                }
+            }
+            visible &= lit > 60;
+        }
+        h.check(inside, "Alle Icons bleiben im 24er-Raster");
+        h.check(visible, "Jedes Icon zeichnet etwas");
+        const Image minus = h.paint([&](ImDrawList* dl) { assets::drawIcon(dl, assets::Icon::Minus, ImVec2(100, 100), 48.0f, IM_COL32_WHITE, 6.0f); });
+        auto lum = [&](int x, int y) { return minus.px[(static_cast<size_t>(y) * minus.w + x) * 4]; };
+        h.check(lum(139, 124) > 128 && lum(142, 124) == 0 && lum(141, 121) == 0, "Icons haben runde Strichenden");
+        h.check(ui::tabDef(6).icon == assets::Icon::Tiles, "Tab Sonstiges nutzt das Kachel-Icon");
+    }
+
+    // ---- Glow, weicher Punkt, Verlauf
+    {
+        h.ui.t = h.base;
+        h.applyScale(1.0f, 1600, 1000);
+        const ImRect box(200, 200, 300, 240);
+        auto red = [](const Image& img, float x, float y) { return img.px[(static_cast<size_t>(y) * img.w + static_cast<size_t>(x)) * 4] / 255.0f; };
+        const Image raw = h.paint([&](ImDrawList* dl) { h.ui.fx.glow(dl, box.Min, box.Max, IM_COL32_WHITE, 8.0f, 16.0f); });
+        const float mid = red(raw, 250, 248), far = red(raw, 250, 258);
+        h.check(mid > 0.10f && mid < 0.60f && far == 0.0f, "Glow fällt über den Spread ab und endet danach");
+        h.check(red(raw, 250, 241) > mid && mid > red(raw, 250, 253) && red(raw, 250, 253) > 0.0f, "Glow nimmt nach außen monoton ab");
+        h.check(red(raw, 314, 254) == 0.0f && red(raw, 304, 244) > 0.0f, "Glow folgt der Eckenrundung");
+        h.check(red(raw, 250, 220) == 0.0f, "Glow lässt das Innere frei");
+
+        const Image themed = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(themed, 250, 248) > 0.03f && red(themed, 250, 248) < mid && red(themed, 250, 258) == 0.0f, "Ui::glow nutzt Spread und Stärke des Themes");
+        h.applyScale(1.5f, 2400, 1500);
+        const Image scaled = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(scaled, 250, 258) > 0.0f && red(scaled, 250, 266) == 0.0f, "Glow skaliert mit DPI (Spread 24 px bei 150 %)");
+        h.applyScale(1.0f, 1600, 1000);
+        h.ui.t.glowStrength = 0.0f;
+        const Image off = h.paint([&](ImDrawList*) { h.ui.glow(box, IM_COL32_WHITE, 8.0f); });
+        h.check(red(off, 250, 244) == 0.0f, "Glow-Stärke 0 zeichnet nichts");
+        h.ui.t = h.base;
+
+        const Image dot = h.paint([&](ImDrawList* dl) { h.ui.fx.dot(dl, ImVec2(400, 400), 12.0f, IM_COL32_WHITE); });
+        h.check(red(dot, 400, 400) > 0.8f && red(dot, 406, 400) < red(dot, 401, 400) && red(dot, 406, 400) > 0.0f && red(dot, 413, 400) == 0.0f, "Weicher Punkt: Mitte hell, Rand aus");
+
+        const ImRect g(500, 200, 600, 300);
+        const Image grad = h.paint([&](ImDrawList*) { h.ui.gradient(g, IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 0, 255), 12.0f); });
+        h.check(red(grad, 550, 203) > 0.9f && red(grad, 550, 250) > 0.35f && red(grad, 550, 250) < 0.65f && red(grad, 550, 297) < 0.1f, "Verlauf läuft von oben nach unten");
+        const Image hgrad = h.paint([&](ImDrawList*) { h.ui.gradient(g, IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 0, 255), 0.0f, true); });
+        h.check(red(hgrad, 503, 250) > 0.9f && red(hgrad, 597, 250) < 0.1f, "Verlauf waagerecht");
+    }
+
+    // Hotkey bei offenem Tooltip über einem Tab-Icon.
+    h.ui.reduceMotion = false;
+    {
+        h.state.tab = 0;
+        h.frames(10);
+        const ImVec2 icon0 = findTabIcon(h, 0);
+        h.check(icon0.x > 0, "Tab-Icon 1 per Klick gefunden");
+        h.state.tab = 0;
+        h.mouseMove(icon0.x, icon0.y);
+        h.frames(90);
+        h.key(ImGuiKey_F6);
+        h.check(h.state.tab == 1, "F6 wechselt den Tab auch bei offenem Tooltip");
+        h.mouseMove(800, 600);
+        // Nach einem Klick auf ein Tab-Icon haben die Icon-Tabs den Fokus.
+        h.click(icon0.x, icon0.y);
+        ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // Zeiger verlässt das Fenster
+        h.frames(60);
+        h.key(ImGuiKey_F6);
+        h.check(h.state.tab == 1, "F6 wechselt den Tab, wenn die Icon-Tabs den Fokus haben");
+        h.key(ImGuiKey_F4);
+        h.check(h.state.tab == 0, "F4 wechselt zurück");
+        h.mouseMove(800, 600);
+    }
 
     std::printf("\n%s (%d Fehler)\n", h.failures == 0 ? "ALLE PRÜFUNGEN BESTANDEN" : "PRÜFUNGEN FEHLGESCHLAGEN", h.failures);
     h.ui.fx.release();
