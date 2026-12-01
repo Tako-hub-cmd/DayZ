@@ -603,6 +603,99 @@ kbd {
     .keybind { width: 100px; }
 }
 
+/* ---- Discord Login Gate ---- */
+#login-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    background:
+        radial-gradient(50% 60% at 50% 40%, rgb(255 51 85 / 0.06), transparent 70%),
+        #07070a;
+}
+.login-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 48px 56px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-window);
+    background: rgb(14 14 18 / 0.96);
+    box-shadow: 0 32px 80px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
+    text-align: center;
+    min-width: 320px;
+    animation: win-in 0.28s var(--ease-out);
+}
+.login-logo {
+    font: 700 36px var(--font-display);
+    letter-spacing: 0.12em;
+    color: var(--text);
+}
+.login-sub {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    margin-bottom: 24px;
+}
+.login-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 24px;
+    border: none;
+    border-radius: var(--r-control);
+    background: #5865F2;
+    color: #fff;
+    font: 600 14px var(--font-ui);
+    cursor: pointer;
+    transition: background 0.15s, opacity 0.15s;
+}
+.login-btn:hover { background: #4752c4; }
+.login-btn:disabled { opacity: 0.5; cursor: default; }
+.login-discord-icon { width: 20px; height: 20px; flex: none; }
+.login-status {
+    min-height: 18px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+}
+.login-status.is-error { color: var(--warn); }
+
+/* ---- Sprach-Switcher ---- */
+.lang-switch {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+}
+.lang-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    font-size: 17px;
+    line-height: 1;
+    opacity: 0.4;
+    transition: opacity 0.15s, background 0.15s;
+}
+.lang-btn:hover { opacity: 0.75; background: var(--control); }
+.lang-btn.is-active { opacity: 1; background: var(--control); }
+
+/* ---- Discord-Avatar (img) ---- */
+.avatar-img {
+    display: block;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
 /* ---- Zugänglichkeit ---- */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
 .high-contrast {

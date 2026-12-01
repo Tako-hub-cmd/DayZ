@@ -6,6 +6,7 @@ import { clamp, h } from './dom.js';
 import { missingStrings, setLanguage, t } from './i18n.js';
 import { icon, logo } from './icons.js';
 import { createItemList, itemStats, items, loadItems } from './itemlist.js';
+import { clearProfile, getStoredProfile, loginWithDiscord, storeProfile } from './auth.js';
 import { createMock } from './mock.js';
 import { CONFIG_SEARCH, TABS } from './options.js';
 import { createParticles } from './particles.js';
@@ -120,9 +121,54 @@ function renderTopbar() {
         h('div', { class: 'top-distance', dataset: { row: 'distance' }, title: t('DistanceTip') }, h('span', { class: 'top-label' }, t('Distance')), distance.el),
         h('label', { class: 'search-box' }, h('span', { class: 'search-icon', html: icon('search', 16) }), search, h('kbd', {}, t('SearchShortcut')), results),
         h('div', { class: 'status' }, h('span', { class: 'stat' }, h('i', {}, t('StatusSlot')), slotChip), h('span', { class: 'stat' }, h('i', {}, t('StatusFrame')), frameChip)),
-        h('div', { class: 'avatar', title: user.name }, h('span', { class: 'avatar-initials' }, user.initials), h('span', { class: 'avatar-role' }, t(user.role))));
+        renderLangSwitch(),
+        renderAvatar(user));
     tabsObserver.disconnect();
     for (const tab of topbar.querySelectorAll('.tab')) tabsObserver.observe(tab);
+}
+
+function renderLangSwitch() {
+    const lang = store.get('prefs', 'language') === 1 ? 'en' : 'de';
+    return h('div', { class: 'lang-switch', 'aria-label': 'Language' },
+        h('button', { type: 'button', class: 'lang-btn' + (lang === 'en' ? ' is-active' : ''), title: 'English',
+            onclick: () => store.set('prefs', 'language', 1) }, '🇺🇸'),
+        h('button', { type: 'button', class: 'lang-btn' + (lang === 'de' ? ' is-active' : ''), title: 'Deutsch',
+            onclick: () => store.set('prefs', 'language', 0) }, '🇩🇪'));
+}
+
+function renderAvatar(user) {
+    const discord = getStoredProfile();
+    const name = discord?.displayName ?? user.name;
+    const initials = discord ? (discord.displayName || discord.username || '?').slice(0, 2).toUpperCase() : user.initials;
+    const role = discord ? '' : t(user.role);
+
+    const avatarEl = discord?.avatarUrl
+        ? h('img', { class: 'avatar-img', src: discord.avatarUrl, alt: name, width: 32, height: 32 })
+        : h('span', { class: 'avatar-initials' }, initials);
+
+    return h('div', {
+        class: 'avatar',
+        title: name,
+        tabIndex: 0,
+        role: 'button',
+        onclick: () => showAvatarMenu(),
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') showAvatarMenu(); },
+    }, avatarEl, role ? h('span', { class: 'avatar-role' }, role) : null);
+}
+
+function showAvatarMenu() {
+    const discord = getStoredProfile();
+    if (!discord) return;
+    modal({
+        title: discord.displayName || discord.username,
+        text: `@${discord.username}`,
+        confirm: 'Sign out',
+        danger: true,
+    }).then((ok) => {
+        if (!ok) return;
+        clearProfile();
+        showLoginGate();
+    });
 }
 
 function tabKeys(event) {
@@ -525,9 +571,50 @@ store.subscribe((change) => {
 });
 
 
+async function showLoginGate() {
+    return new Promise((resolve) => {
+        const gate = document.getElementById('login-gate');
+        const statusEl = gate.querySelector('.login-status');
+        const btn = gate.querySelector('.login-btn');
+        gate.hidden = false;
+        overlay.hidden = true;
+
+        btn.onclick = async () => {
+            btn.disabled = true;
+            statusEl.textContent = 'Opening Discord…';
+            statusEl.className = 'login-status';
+            try {
+                const profile = await loginWithDiscord((s) => {
+                    statusEl.textContent = s === 'pending' ? 'Waiting for Discord login…' : s;
+                });
+                if (profile) {
+                    storeProfile(profile);
+                    gate.hidden = true;
+                    overlay.hidden = false;
+                    renderTopbar();
+                    resolve();
+                } else {
+                    statusEl.textContent = 'Sign-in cancelled or denied.';
+                    statusEl.className = 'login-status is-error';
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                statusEl.textContent = err.message === 'rate_limited'
+                    ? 'Too many attempts. Please wait a minute.'
+                    : 'Could not reach the sign-in service.';
+                statusEl.className = 'login-status is-error';
+                btn.disabled = false;
+            }
+        };
+    });
+}
+
 if (!bridge.hosted) {
     document.documentElement.classList.add('standalone');
     bridge.attachMock(await createMock(receive));
+    if (!getStoredProfile()) {
+        await showLoginGate();
+    }
 }
 bridge.send({ type: 'ready' });
 loadItems('../assets/data/items.json').then(refresh);

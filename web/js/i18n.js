@@ -1,6 +1,6 @@
 import { STRINGS } from './strings.js';
 
-let language = 'de';
+let language = 'en';
 const missing = new Set();
 
 export function setLanguage(index) {
