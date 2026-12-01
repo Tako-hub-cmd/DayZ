@@ -36,7 +36,7 @@ const ctx = {
 const previewDeps = {
     profile: () => store.view('profile'),
     motion: () => !store.get('prefs', 'reduceMotion'),
-    visible: () => app.visible,
+    visible: () => app.visible && !app.loginRender,
     tab: () => app.tab,
     slot: () => app.slots.find((s) => s.name === app.selectedSlot) ?? app.slots.find((s) => s.name === app.activeSlot) ?? null,
     activeSlot: () => app.activeSlot,
@@ -115,17 +115,31 @@ function renderTopbar() {
                 h('span', { class: 'tab-icon', html: icon(tab.id, 20) }), h('span', { class: 'tab-label' }, t(tab.name))))),
         h('div', { class: 'top-distance', dataset: { row: 'distance' }, title: t('DistanceTip') }, h('span', { class: 'top-label' }, t('Distance')), distance.el),
         h('label', { class: 'search-box' }, h('span', { class: 'search-icon', html: icon('search', 16) }), search, h('kbd', {}, t('SearchShortcut')), results),
-        h('div', { class: 'lang-switch', role: 'radiogroup', 'aria-label': t('Language') }, langButtons(store.get('prefs', 'language'), (value) => store.set('prefs', 'language', value))),
+        h('div', { class: 'lang-switch', role: 'radiogroup', 'aria-label': t('Language') }, langButtons(store.get('prefs', 'language'), (value) => store.set('prefs', 'language', value), '#topbar .lang-switch')),
         renderAvatar(user));
     tabsObserver.disconnect();
     for (const tab of topbar.querySelectorAll('.tab')) tabsObserver.observe(tab);
 }
 
-// Prefs::language: 1 Englisch, 0 Deutsch.
-function langButtons(current, pick) {
-    return [[1, 'us', 'English'], [0, 'de', 'Deutsch']].map(([value, code, name]) =>
+// Prefs::language: 1 Englisch, 0 Deutsch. Eine Auswahlgruppe ist ein Tab-Stopp; Pfeiltasten wechseln die Sprache.
+// Der Wechsel zeichnet die Gruppe neu, danach steht der Fokus wieder auf der gewählten Flagge.
+const LANGS = [[1, 'us', 'English'], [0, 'de', 'Deutsch']];
+function langButtons(current, pick, group) {
+    const choose = (value, hadFocus) => {
+        pick(value);
+        if (hadFocus) document.querySelector(`${group} [aria-checked="true"]`)?.focus();
+    };
+    return LANGS.map(([value, code, name], i) =>
         h('button', { type: 'button', class: 'lang-btn' + (current === value ? ' is-active' : ''), role: 'radio', 'aria-checked': String(current === value), title: name, 'aria-label': name,
-            html: flag(code), onclick: () => pick(value) }));
+            tabIndex: current === value ? 0 : -1, html: flag(code),
+            onclick: (event) => choose(value, event.currentTarget === document.activeElement),
+            onkeydown: (event) => {
+                const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+                if (!step) return;
+                event.preventDefault();
+                event.stopPropagation();
+                choose(LANGS[(i + step + LANGS.length) % LANGS.length][0], true);
+            } }));
 }
 
 function renderAvatar(user) {
@@ -450,7 +464,7 @@ function toast(text, tone = 'ok') {
     setTimeout(() => el.remove(), 3200);
 }
 
-const particlesWanted = () => app.visible && store.get('prefs', 'particles') !== false && !store.get('prefs', 'reduceMotion') && !store.get('prefs', 'highContrast');
+const particlesWanted = () => app.visible && !app.loginRender && store.get('prefs', 'particles') !== false && !store.get('prefs', 'reduceMotion') && !store.get('prefs', 'highContrast');
 
 function setVisible(value, notify = true) {
     if (app.visible === value) return;
@@ -591,7 +605,7 @@ async function showLoginGate() {
                     setLanguage(value);
                 }
                 render();
-            }));
+            }, '.login-lang'));
             btn.disabled = state.busy;
             btn.classList.toggle('is-busy', state.busy);
             statusEl.textContent = state.status ? t(state.status) : '';
@@ -606,7 +620,18 @@ async function showLoginGate() {
         gate.hidden = false;
         overlay.hidden = true;
         app.loginRender = render;
+        particles.setEnabled(false);
         render();
+        // Tab bleibt im Dialog: vom letzten Element zurück zum ersten und umgekehrt.
+        gate.onkeydown = (event) => {
+            if (event.key !== 'Tab') return;
+            const stops = [...gate.querySelectorAll('button:not(:disabled)')].filter((el) => el.tabIndex >= 0);
+            const at = stops.indexOf(document.activeElement);
+            if (at === -1 || (event.shiftKey ? at === 0 : at === stops.length - 1)) {
+                event.preventDefault();
+                stops.at(event.shiftKey ? -1 : 0)?.focus();
+            }
+        };
 
         btn.onclick = async () => {
             set({ busy: true, status: 'LoginStarting', error: false });
@@ -621,7 +646,9 @@ async function showLoginGate() {
                     gate.hidden = true;
                     overlay.hidden = false;
                     app.loginRender = null;
+                    particles.setEnabled(particlesWanted());
                     renderTopbar();
+                    app.preview?.update();
                     resolve();
                     return;
                 }

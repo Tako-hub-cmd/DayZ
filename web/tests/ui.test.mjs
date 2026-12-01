@@ -381,6 +381,13 @@ test('Sprache umschalten übersetzt die Oberfläche', async () => {
     assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Spieler');
     assert.equal(await page.evaluate(() => window.nexus.store.get('prefs', 'language')), 0);
     assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'set', store: 'prefs', path: 'language', value: 0 }, 'dem Host gemeldet');
+    // Tastatur: die Gruppe ist ein Tab-Stopp, Pfeiltasten wechseln, der Fokus bleibt auf der gewählten Flagge.
+    assert.deepEqual(await page.$$eval('#topbar .lang-btn', (els) => els.map((el) => el.tabIndex)), [-1, 0]);
+    await page.focus('#topbar .lang-btn[aria-checked="true"]');
+    await page.keyboard.press('ArrowLeft');
+    await settle(page, 150);
+    assert.equal((await page.textContent('#tabs [data-tab="players"] .tab-label')).trim(), 'Players');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'English', 'Fokus folgt der Auswahl');
     await page.close();
 });
 
@@ -551,6 +558,33 @@ test('Vorbereitet für ein echtes Modell: nennt der Host eine GLB-Datei, wird si
     await settle(page, 300);
     assert.ok(await page.evaluate(() => window.nexus.modelUrl().endsWith('assets/models/operator.glb')));
     assert.ok(await litPixels(page, '.stage-gl') > 2000, 'das Modell wird in 3D gezeichnet');
+    await page.close();
+});
+
+// Zählt die Bildanforderungen einer Sekunde; laufende Schleifen holen requestAnimationFrame bei jedem Bild neu.
+const framesPerSecond = (page) => page.evaluate(() => new Promise((done) => {
+    let n = 0;
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => (++n, raf.call(window, cb));
+    setTimeout(() => {
+        window.requestAnimationFrame = raf;
+        done(n);
+    }, 1000);
+}));
+
+test('Leistung: hinter dem Anmeldeschirm und ausgeblendet läuft keine Animation', async () => {
+    const gate = await open({ signedOut: true });
+    await gate.waitForFunction(() => window.nexus?.ready === true);
+    await settle(gate, 300);
+    assert.equal(await framesPerSecond(gate), 0, 'Anmeldeschirm: keine Glut, keine Vorschau dahinter');
+    await gate.close();
+    const page = await open();
+    await settle(page, 300);
+    assert.ok(await framesPerSecond(page) > 0, 'sichtbar: Vorschau und Glut laufen');
+    await page.mouse.move(5, 1070);
+    await page.keyboard.press('Insert');
+    await settle(page, 400);
+    assert.equal(await framesPerSecond(page), 0, 'ausgeblendet: alles steht');
     await page.close();
 });
 
