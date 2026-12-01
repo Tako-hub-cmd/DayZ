@@ -38,6 +38,82 @@ void jumpTo(Ui& ui, AppState& state, const SearchEntry& e) {
     ui.focus.clear();
 }
 
+// Flaggen des Sprachumschalters, aus Rechtecken gezeichnet. Die Farben gehören zur Flagge, nicht zum Theme.
+void drawFlag(Ui& ui, const ImRect& r, bool german, float strength) {
+    const auto ink = [&](ImU32 c) { return Ui::withAlpha(c, strength); };
+    const float h = r.GetHeight(), w = r.GetWidth();
+    if (german) {
+        static const ImU32 bands[3] = {IM_COL32(0x00, 0x00, 0x00, 0xFF), IM_COL32(0xDD, 0x00, 0x00, 0xFF), IM_COL32(0xFF, 0xCE, 0x00, 0xFF)};
+        for (int i = 0; i < 3; ++i) {
+            const float y0 = r.Min.y + ImFloor(h * static_cast<float>(i) / 3.0f + 0.5f), y1 = r.Min.y + ImFloor(h * static_cast<float>(i + 1) / 3.0f + 0.5f);
+            ui.fill(ImRect(r.Min.x, y0, r.Max.x, y1), ink(bands[i]));
+        }
+    } else {
+        // Sieben Streifen statt dreizehn: bei 14 px Höhe bleibt jeder Streifen ganze Pixel hoch.
+        const ImU32 red = IM_COL32(0xB2, 0x22, 0x34, 0xFF), white = IM_COL32(0xF2, 0xF2, 0xF2, 0xFF), blue = IM_COL32(0x3C, 0x3B, 0x6E, 0xFF);
+        for (int i = 0; i < 7; ++i) {
+            const float y0 = r.Min.y + ImFloor(h * static_cast<float>(i) / 7.0f + 0.5f), y1 = r.Min.y + ImFloor(h * static_cast<float>(i + 1) / 7.0f + 0.5f);
+            ui.fill(ImRect(r.Min.x, y0, r.Max.x, y1), ink(i % 2 == 0 ? red : white));
+        }
+        const float cw = ImFloor(w * 0.45f + 0.5f), ch = ImFloor(h * 4.0f / 7.0f + 0.5f);
+        ui.fill(ImRect(r.Min.x, r.Min.y, r.Min.x + cw, r.Min.y + ch), ink(blue));
+        const float dot = ImMax(1.0f, ui.px(1));
+        for (int row = 0; row < 3; ++row) {
+            for (int col = 0; col < 3; ++col) {
+                const float x = r.Min.x + ImFloor(cw * (static_cast<float>(col) + (row % 2 ? 1.0f : 0.5f)) / 3.5f), y = r.Min.y + ImFloor(ch * (static_cast<float>(row) + 0.5f) / 3.0f - dot * 0.5f + 0.5f);
+                ui.fill(ImRect(x, y, x + dot, y + dot), ink(white));
+            }
+        }
+    }
+    ui.stroke(r, Ui::withAlpha(ui.t.hairlineActive, strength));
+}
+
+// Sprachumschalter: links Englisch, rechts Deutsch. Ein Tab-Stopp; Pfeile wählen, Leertaste/Enter wechselt.
+// Lage der hellen Zelle und Unterstrich tragen den Zustand, nicht nur die Deckkraft der Flagge.
+constexpr float kLangSwitchWidth = 66.0f;
+
+bool languageSwitch(Ui& ui, const ImRect& r, int& language) {
+    const theme::Tokens& t = ui.t;
+    const ImGuiID id = ui.id("language");
+    const bool focused = ui.focus.add(id, false);
+    static const int order[2] = {1, 0};  // Zelle -> Wert in Prefs::language
+    static const char* const names[2] = {"English", "Deutsch"};
+    int next = language;
+
+    ui.fill(r, t.base, ui.px(t.radiusOuter));
+    ui.frame(r, t.hairline);
+    const float pad = ui.px(2), cellW = ui.px(30), step = cellW + ui.px(2);
+    const float pos = ui.anim(ui.id(9, id), language == 1 ? 0.0f : 1.0f, t.animSlow);
+    const float ix = ImFloor(r.Min.x + pad + pos * step);
+    const ImRect indicator(ix, r.Min.y + pad, ix + cellW, r.Max.y - pad);
+    ui.fill(indicator, t.cardHigh, ui.px(t.radiusOuter) - pad);
+    ui.fill(ImRect(ix + ui.px(8), indicator.Max.y - ui.px(2), ix + cellW - ui.px(8), indicator.Max.y), t.accent);
+
+    for (int i = 0; i < 2; ++i) {
+        const float x = r.Min.x + pad + static_cast<float>(i) * step;
+        const ImRect cell(x, r.Min.y + pad, x + cellW, r.Max.y - pad);
+        const ImGuiID cellId = ui.id(i, id);
+        const Hit h = ui.hit(cellId, cell, false, false);
+        if (h.pressed) ui.focus.set(id, false);
+        if (h.clicked) next = order[i];
+        ui.tooltip(cellId, h, cell, names[i]);
+        const float hov = ui.anim(ui.id(100 + i, id), h.hovered ? 1.0f : 0.0f, t.animFast);
+        const float fw = ui.px(22), fh = ui.px(14);
+        const float fx = ImFloor(cell.Min.x + (cell.GetWidth() - fw) * 0.5f), fy = ImFloor(cell.Min.y + (cell.GetHeight() - ui.px(2) - fh) * 0.5f);
+        drawFlag(ui, ImRect(fx, fy, fx + fw, fy + fh), order[i] == 0, order[i] == language ? 1.0f : 0.45f + 0.35f * hov);
+    }
+
+    if (focused && !ui.typing()) {
+        if (ui.key(ImGuiKey_LeftArrow, false)) next = 1;
+        if (ui.key(ImGuiKey_RightArrow, false)) next = 0;
+        if (ui.key(ImGuiKey_Space, false) || ui.key(ImGuiKey_Enter, false) || ui.key(ImGuiKey_KeypadEnter, false)) next = language == 1 ? 0 : 1;
+        if (ui.focus.keyboard()) ui.ring(r, ui.px(t.radiusOuter));
+    }
+    if (next == language) return false;
+    language = next;
+    return true;
+}
+
 }  // namespace
 
 void Shell::searchResults(Ui& ui, AppState& state, const ImRect& field, bool focused) {
@@ -121,7 +197,9 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
 
     // Suchfeld über alle Tabs.
     const ImGuiID searchId = ui.id("search");
-    const ImRect field(area.Min.x - ui.px(16) - ui.px(220), midY - ui.px(14), area.Min.x - ui.px(16), midY + ui.px(14));
+    // Sprachumschalter zwischen Suche und Avatar.
+    const ImRect lang(area.Min.x - ui.px(12) - ui.px(kLangSwitchWidth), midY - ui.px(13), area.Min.x - ui.px(12), midY + ui.px(13));
+    const ImRect field(lang.Min.x - ui.px(12) - ui.px(220), midY - ui.px(14), lang.Min.x - ui.px(12), midY + ui.px(14));
 
     // Globale Distanz: Regler mit Kerben, Zahlenfeld mit Einheit. 50-1200 m, Rastung 10.
     {
@@ -147,6 +225,8 @@ void Shell::topbar(Ui& ui, AppState& state, const ImRect& r) {
         ui.edit.id = 0;
     }
     searchResults(ui, state, field, searchFocused);
+
+    if (languageSwitch(ui, lang, state.prefs.language)) state.services->prefsChanged();
 
     const Hit h = ui.hit(avatarId, area);
     ui.tooltip(avatarId, h, area, profile.name);

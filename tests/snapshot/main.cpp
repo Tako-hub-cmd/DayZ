@@ -489,6 +489,7 @@ int main(int argc, char** argv) {
     h.check(h.state.profile.distance == d0 + 10.0f, "Distanz in der Topbar: Pfeil rechts = +10 m");
     h.key(ImGuiKey_Tab);  // Zahlenfeld
     h.key(ImGuiKey_Tab);  // Suche
+    h.key(ImGuiKey_Tab);  // Sprachumschalter
     h.key(ImGuiKey_Tab);  // Avatar
     h.key(ImGuiKey_Tab);  // Boxes
     h.key(ImGuiKey_Space);
@@ -533,9 +534,31 @@ int main(int argc, char** argv) {
     h.shot("10_spieler_ausser_distanz");
     h.state.profile.distance = 350;
 
+    // ---- Sprache: Englisch ist Vorgabe; der Flaggen-Umschalter in der Topbar wechselt per Klick und Tastatur.
+    {
+        h.check(cfg::Prefs{}.language == 1 && core::language() == core::Lang::En && std::strcmp(core::tr(core::S::Players), "Players") == 0, "Englisch ist die Vorgabe (Prefs und Texte)");
+        const int before = h.services.prefsChanges;
+        h.click(1483, 44);  // rechte Zelle: Deutsch
+        const bool toGerman = h.state.prefs.language == 0 && h.services.prefsChanges == before + 1;
+        core::setLanguage(core::Lang::De);  // die Anwendung wendet das in applyPrefs an
+        h.frames(20);
+        h.shot("19_topbar_deutsch");
+        h.click(1483, 44);  // erneuter Klick auf die aktive Zelle ändert nichts
+        const bool idle = h.state.prefs.language == 0 && h.services.prefsChanges == before + 1;
+        h.key(ImGuiKey_LeftArrow);  // Fokus liegt nach dem Klick auf dem Umschalter
+        const bool toEnglish = h.state.prefs.language == 1;
+        h.key(ImGuiKey_Space);
+        const bool toggled = h.state.prefs.language == 0;
+        h.click(1451, 44);  // linke Zelle: Englisch
+        h.check(toGerman && idle && toEnglish && toggled && h.state.prefs.language == 1, "Sprachumschalter: Klick, Pfeiltaste und Leertaste wechseln; aktive Zelle bleibt");
+        core::setLanguage(core::Lang::En);
+        h.key(ImGuiKey_Escape);
+        h.frames(20);
+    }
+
     // ---- Suche: Treffer springt in den Tab und markiert die Zeile.
     h.key(ImGuiKey_K, true);
-    h.type("nebel");
+    h.type("fog");
     h.frames(10);
     h.shot("11_suche_treffer");
     h.key(ImGuiKey_Enter);
