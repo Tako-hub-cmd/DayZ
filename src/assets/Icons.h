@@ -10,7 +10,7 @@ enum class Icon : int {
     Search, ChevronDown, ChevronUp, Check, Close, Plus, Minus,
     Save, Folder, Pencil, Copy, Trash, Import, Export,
     Logo, Platform, Logout, Info, Inbox, Refresh,
-    Cube, Globe, Radar, Sliders, Biohazard,
+    Cube, Globe, Radar, Sliders, Biohazard, Crosshair,
     Count_
 };
 

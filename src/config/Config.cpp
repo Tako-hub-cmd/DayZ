@@ -111,12 +111,32 @@ const Field kFields[] = {
     F("radar", "vehicleColor", Color, 0, 0, radar.vehicleColor, 1),
     F("radar", "altitude", Bool, 0, 1, radar.altitude, 1),
     F("radar", "background", Float, 0, 100, radar.background, 1),
+
+    F("aim", "enabled", Bool, 0, 1, aim.enabled, 1),
+    F("aim", "key", Text, 0, 31, aim.key, 32),
+    F("aim", "mode", Int, 0, 1, aim.mode, 1),
+    F("aim", "fovRadius", Float, 20, 600, aim.fovRadius, 1),
+    F("aim", "drawFov", Bool, 0, 1, aim.drawFov, 1),
+    F("aim", "smoothing", Float, 1, 10, aim.smoothing, 1),
+    F("aim", "deadZone", Float, 0, 40, aim.deadZone, 1),
+    F("aim", "delay", Float, 0, 300, aim.delay, 1),
+    F("aim", "jitter", Float, 0, 8, aim.jitter, 1),
+    F("aim", "curve", Int, 0, 2, aim.curve, 1),
+    F("aim", "bone", Int, 0, 3, aim.bone, 1),
+    F("aim", "leadTarget", Bool, 0, 1, aim.leadTarget, 1),
+    F("aim", "bulletDrop", Bool, 0, 1, aim.bulletDrop, 1),
+    F("aim", "flightTime", Bool, 0, 1, aim.flightTime, 1),
+    F("aim", "forceLos", Bool, 0, 1, aim.forceLos, 1),
+    F("aim", "priority", Int, 0, 2, aim.priority, 1),
+    F("aim", "lockTarget", Bool, 0, 1, aim.lockTarget, 1),
+    F("aim", "onInfected", Bool, 0, 1, aim.onInfected, 1),
+    F("aim", "maxDistance", Float, 50, 1000, aim.maxDistance, 1),
 };
 
 #undef BOX
 #undef F
 
-const char* const kSections[] = {"players", "infected", "loot", "world", "radar"};
+const char* const kSections[] = {"players", "infected", "loot", "world", "aim", "radar"};
 
 template <class T>
 T& at(Profile& p, size_t offset) {
@@ -466,6 +486,23 @@ LoadResult loadPrefs(const std::string& path, Prefs& out) {
             p.hotkeys[i] = keys[static_cast<size_t>(i)].get<std::string>();
         }
     }
+    auto str = [&](const char* key, std::string& v, size_t maxLen) {
+        if (!j.contains(key)) return true;
+        if (!j[key].is_string()) return false;
+        auto s = j[key].get<std::string>();
+        if (s.size() > maxLen) return false;
+        v = s;
+        return true;
+    };
+    if (!str("overlayKey", p.overlayKey, 24)) return fail(LoadStatus::Invalid, "overlayKey");
+    if (!str("clickThroughKey", p.clickThroughKey, 24)) return fail(LoadStatus::Invalid, "clickThroughKey");
+    if (!str("panicKey", p.panicKey, 24)) return fail(LoadStatus::Invalid, "panicKey");
+    if (!integer("monitor", p.monitor, 0, 7)) return fail(LoadStatus::Invalid, "monitor");
+    if (!boolean("statsOverlay", p.statsOverlay)) return fail(LoadStatus::Invalid, "statsOverlay");
+    if (!boolean("entityCounter", p.entityCounter)) return fail(LoadStatus::Invalid, "entityCounter");
+    if (!boolean("debugView", p.debugView)) return fail(LoadStatus::Invalid, "debugView");
+    if (!boolean("notifications", p.notifications)) return fail(LoadStatus::Invalid, "notifications");
+    if (!integer("colorScheme", p.colorScheme, 0, 3)) return fail(LoadStatus::Invalid, "colorScheme");
     out = p;
     return {};
 }
@@ -475,7 +512,10 @@ bool savePrefs(const std::string& path, const Prefs& p) {
                     {"reduceMotion", p.reduceMotion}, {"highContrast", p.highContrast}, {"grain", p.grain},
                     {"backend", p.backend},           {"fpsLimit", static_cast<int>(p.fpsLimit)},
                     {"windowX", p.windowX},           {"windowY", p.windowY},     {"windowW", p.windowW},
-                    {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot}};
+                    {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot},
+                    {"overlayKey", p.overlayKey},     {"clickThroughKey", p.clickThroughKey}, {"panicKey", p.panicKey},
+                    {"monitor", p.monitor},           {"statsOverlay", p.statsOverlay},       {"entityCounter", p.entityCounter},
+                    {"debugView", p.debugView},       {"notifications", p.notifications},     {"colorScheme", p.colorScheme}};
     j["hotkeys"] = json::array();
     for (const std::string& key : p.hotkeys) j["hotkeys"].push_back(key);
     return writeText(path, j.dump(2) + "\n");

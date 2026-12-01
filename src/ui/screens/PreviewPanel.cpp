@@ -569,6 +569,43 @@ void PreviewPanel::slotDetails(Ui& ui, AppState& state, const ImRect& area) {
     valueRow(ui, c, tr(S::SlotLootCategories), text, true);
 }
 
+void PreviewPanel::aim(Ui& ui, AppState& state, const ImRect& area) {
+    const theme::Tokens& t = ui.t;
+    const cfg::Aim& a = state.profile.aim;
+    const ImRect img(area.Min.x + ui.px(1), area.Min.y + ui.px(1), area.Max.x - ui.px(1), area.Max.y - ui.px(1));
+    const ImGuiID id = ui.id("preview.aim");
+    const Hit h = ui.hit(id, img);
+    entityOrbit_.update(ui, h, false);
+
+    render::ViewportFrame f = beginFrame(ui, img, entityOrbit_, {0, 0.9f, 0}, 0.61f);
+    addItem(f, render::Mesh::Humanoid, core::Mat4{}, t.modelBase);
+    f.skeleton = false;
+    present(ui, state, img, img, f, h);
+
+    // FOV-Kreis und Zielmarkierung
+    ui.dl->PushClipRect(img.Min, img.Max, true);
+    const ImVec2 center(ImFloor((img.Min.x + img.Max.x) * 0.5f), ImFloor((img.Min.y + img.Max.y) * 0.5f));
+    if (a.drawFov) {
+        const float scale = img.GetWidth() / 800.0f;
+        const float radius = a.fovRadius * scale;
+        ui.dl->AddCircle(center, radius, ui.col(Ui::withAlpha(t.accent, 0.5f)), 64, ImMax(1.0f, ui.px(1)));
+    }
+    // Zielknochen-Markierung: Punkt an Kopf/Hals/Brust/Becken-Position
+    const float boneOffsets[] = {0.0f, 0.08f, 0.18f, 0.30f};
+    const int bone = ImClamp(a.bone, 0, 3);
+    const core::Vec3 boneWorld{0, state.modelMax.y - boneOffsets[bone] * (state.modelMax.y - state.modelMin.y), 0};
+    const core::Mat4 viewProj = core::mul(f.view, f.proj);
+    float bx = 0, by = 0;
+    if (core::project(boneWorld, viewProj, img.GetWidth(), img.GetHeight(), bx, by)) {
+        const ImVec2 bp(img.Min.x + bx, img.Min.y + by);
+        ui.dl->AddCircle(bp, ui.px(5), ui.col(t.warning), 16, ImMax(1.0f, 1.5f * ui.s));
+        ui.dl->AddLine(ImVec2(bp.x - ui.px(8), bp.y), ImVec2(bp.x + ui.px(8), bp.y), ui.col(t.warning), ImMax(1.0f, ui.s));
+        ui.dl->AddLine(ImVec2(bp.x, bp.y - ui.px(8)), ImVec2(bp.x, bp.y + ui.px(8)), ui.col(t.warning), ImMax(1.0f, ui.s));
+    }
+    axis(ui, img, f);
+    ui.dl->PopClipRect();
+}
+
 void PreviewPanel::draw(Ui& ui, AppState& state, const ImRect& r) {
     if (!homes_) {
         entityOrbit_.setHome(0.55f, 0.14f, 3.7f, 2.6f, 8.0f);
@@ -578,10 +615,14 @@ void PreviewPanel::draw(Ui& ui, AppState& state, const ImRect& r) {
     }
     const Tab tab = static_cast<Tab>(state.tab);
     // Kopf: Titel links, rechts die globale Distanz. Sie ist derselbe Wert wie im Regler der Topbar.
-    const S title = tab == Tab::Config ? S::CardSlotDetails : (tab == Tab::Radar ? S::CardRadarPreview : (tab == Tab::World ? S::CardScene : S::CardPreview));
+    const S title = (tab == Tab::Config || tab == Tab::Misc) ? S::CardSlotDetails
+                  : (tab == Tab::Radar ? S::CardRadarPreview
+                  : (tab == Tab::World ? S::CardScene
+                  : (tab == Tab::Aim  ? S::CardAimPreview : S::CardPreview)));
     char range[24];
     std::snprintf(range, sizeof(range), "%.0f m", static_cast<double>(state.profile.distance));
-    Card card(ui, r, tr(title), tab == Tab::Config ? nullptr : range);
+    const bool noRange = (tab == Tab::Config || tab == Tab::Misc);
+    Card card(ui, r, tr(title), noRange ? nullptr : range);
     const ImRect body(card.body.r.Min.x, card.body.y + ui.px(8), card.body.r.Max.x, card.body.r.Max.y);
     switch (tab) {
         case Tab::Players: entity(ui, state, body, false); break;
@@ -589,6 +630,7 @@ void PreviewPanel::draw(Ui& ui, AppState& state, const ImRect& r) {
         case Tab::Loot: loot(ui, state, body); break;
         case Tab::World: world(ui, state, body); break;
         case Tab::Radar: radar(ui, state, body); break;
+        case Tab::Aim: aim(ui, state, body); break;
         default: slotDetails(ui, state, ImRect(body.Min.x, card.body.y, body.Max.x, body.Max.y)); break;
     }
 }

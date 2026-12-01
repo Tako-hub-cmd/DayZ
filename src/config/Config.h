@@ -105,12 +105,35 @@ struct Radar {
     float background = 85.0f;  // 0..100 %
 };
 
+struct Aim {
+    bool enabled = false;
+    char key[32] = "Mouse5";
+    int mode = 0;              // 0=Halten, 1=Umschalten
+    float fovRadius = 120.0f;  // 20..600 px
+    bool drawFov = true;
+    float smoothing = 1.8f;    // 1.0..10.0
+    float deadZone = 6.0f;     // 0..40 px
+    float delay = 60.0f;       // 0..300 ms
+    float jitter = 1.5f;       // 0..8 px
+    int curve = 1;             // 0=Linear, 1=Ease-Out, 2=Bezier
+    int bone = 0;              // 0=Kopf, 1=Hals, 2=Brust, 3=Becken
+    bool leadTarget = true;
+    bool bulletDrop = true;
+    bool flightTime = true;
+    bool forceLos = true;
+    int priority = 0;          // 0=Nächste Mitte, 1=Nächster, 2=Wenigste HP
+    bool lockTarget = false;
+    bool onInfected = false;
+    float maxDistance = 400.0f;  // 50..1000
+};
+
 struct Profile {
     float distance = 350.0f;  // global, 50..1200 m, Rastung 10
     Players players;
     Infected infected;
     Loot loot;
     World world;
+    Aim aim;
     Radar radar;
 };
 
@@ -128,6 +151,16 @@ struct Prefs {
     bool windowMaximized = false;
     std::string activeSlot;
     std::string hotkeys[kHotkeys] = {"F3", "F6", "F4", "F8"};  // Tastennamen
+    // Overlay-Steuerung (Tab Sonstiges)
+    std::string overlayKey = "Insert";
+    std::string clickThroughKey = "F9";
+    std::string panicKey = "F12";
+    int monitor = 0;              // 0 = Primärmonitor
+    bool statsOverlay = true;
+    bool entityCounter = false;
+    bool debugView = false;
+    bool notifications = true;
+    int colorScheme = 0;          // 0 = Standard
 };
 
 enum class LoadStatus {

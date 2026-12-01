@@ -191,16 +191,41 @@ const CardDef kRadarCards[] = {
 #undef P
 
 const TabDef kTabs[kTabCount] = {
-    {S::TabPlayers, Icon::Person, kPlayerCards, 3},   {S::TabInfected, Icon::Biohazard, kInfectedCards, 3}, {S::TabLoot, Icon::Cube, kLootCards, 4},
-    {S::TabWorld, Icon::Globe, kWorldCards, 3},       {S::TabRadar, Icon::Radar, kRadarCards, 2},           {S::TabConfig, Icon::Sliders, nullptr, 0},
+    {S::TabPlayers, Icon::Person,    kPlayerCards,   3},
+    {S::TabInfected, Icon::Biohazard, kInfectedCards, 3},
+    {S::TabLoot,    Icon::Cube,      kLootCards,     4},
+    {S::TabWorld,   Icon::Globe,     kWorldCards,    3},
+    {S::TabAim,     Icon::Crosshair, nullptr,        0},
+    {S::TabRadar,   Icon::Radar,     kRadarCards,    2},
+    {S::TabMisc,    Icon::Layers,    nullptr,        0},
+    {S::TabConfig,  Icon::Sliders,   nullptr,        0},
 };
 
-// Zeilen des Tabs Konfiguration, die die Suche ebenfalls findet.
+// Zeilen der Tabs Zielen, Sonstiges und Konfiguration, die die Suche ebenfalls findet.
+const SearchEntry kAimEntries[] = {
+    {4, S::GroupAimGeneral, S::AimActive},   {4, S::GroupAimGeneral, S::AimKey},      {4, S::GroupAimGeneral, S::AimMode},
+    {4, S::GroupAimGeneral, S::FovRadius},   {4, S::GroupAimGeneral, S::DrawFov},
+    {4, S::GroupMovement,   S::Smoothing},   {4, S::GroupMovement,   S::DeadZone},    {4, S::GroupMovement, S::Delay},
+    {4, S::GroupMovement,   S::Jitter},      {4, S::GroupMovement,   S::Curve},
+    {4, S::GroupAimTarget,  S::Bone},        {4, S::GroupAimTarget,  S::LeadTarget},  {4, S::GroupAimTarget, S::BulletDrop},
+    {4, S::GroupAimTarget,  S::FlightTime},  {4, S::GroupAimTarget,  S::ForceLos},    {4, S::GroupAimTarget, S::Priority},
+    {4, S::GroupAimTarget,  S::LockTarget},  {4, S::GroupAimTarget,  S::OnInfected},  {4, S::GroupAimTarget, S::MaxDistance},
+};
+const SearchEntry kMiscEntries[] = {
+    {6, S::GroupOverlay,   S::OverlayToggle}, {6, S::GroupOverlay,  S::ClickThrough}, {6, S::GroupOverlay, S::PanicKey},
+    {6, S::GroupOverlay,   S::Monitor},
+    {6, S::GroupAnzeige,   S::StatsOverlay},  {6, S::GroupAnzeige,  S::EntityCounter},{6, S::GroupAnzeige, S::DebugView},
+    {6, S::GroupAnzeige,   S::Notifications}, {6, S::GroupAnzeige,  S::ColorScheme},
+    {6, S::GroupSettings,  S::Language},      {6, S::GroupSettings, S::Scaling},      {6, S::GroupSettings, S::ReduceMotion},
+    {6, S::GroupSettings,  S::HighContrast},  {6, S::GroupSettings, S::Grain},        {6, S::GroupSettings, S::Backend},
+    {6, S::GroupSettings,  S::FrameLimit},
+    {6, S::GroupHotkeys,   S::HotkeySearch},  {6, S::GroupHotkeys,  S::HotkeyNext},  {6, S::GroupHotkeys, S::HotkeyPrev},
+    {6, S::GroupHotkeys,   S::HotkeyMotion},
+};
 const SearchEntry kConfigEntries[] = {
-    {5, S::GroupSlots, S::SaveAsNew},       {5, S::GroupSlots, S::Load},         {5, S::GroupSlots, S::Rename},     {5, S::GroupSlots, S::Duplicate},
-    {5, S::GroupSlots, S::Delete},          {5, S::GroupSettings, S::Language},  {5, S::GroupSettings, S::Scaling}, {5, S::GroupSettings, S::ReduceMotion},
-    {5, S::GroupSettings, S::HighContrast}, {5, S::GroupSettings, S::Grain},     {5, S::GroupSettings, S::Backend}, {5, S::GroupSettings, S::FrameLimit},
-    {5, S::GroupHotkeys, S::HotkeySearch},  {5, S::GroupHotkeys, S::HotkeyNext}, {5, S::GroupHotkeys, S::HotkeyPrev}, {5, S::GroupHotkeys, S::HotkeyMotion},
+    {7, S::GroupSlots, S::SaveAsNew}, {7, S::GroupSlots, S::Load},      {7, S::GroupSlots, S::Rename},
+    {7, S::GroupSlots, S::Duplicate}, {7, S::GroupSlots, S::Delete},
+    {7, S::GroupFile,  S::OpenProfile}, {7, S::GroupFile, S::Export},
 };
 
 template <class T>
@@ -253,12 +278,14 @@ ImGuiID rowId(int tab, core::S label) {
 }
 
 std::span<const SearchEntry> searchIndex() {
-    static SearchEntry entries[160];
+    static SearchEntry entries[256];
     static int count = 0;
     if (count == 0) {
         for (int t = 0; t < kTabCount; ++t)
             for (int c = 0; c < kTabs[t].cardCount; ++c)
-                for (int o = 0; o < kTabs[t].cards[c].count && count < 140; ++o) entries[count++] = {t, kTabs[t].cards[c].group, kTabs[t].cards[c].options[o].label};
+                for (int o = 0; o < kTabs[t].cards[c].count && count < 220; ++o) entries[count++] = {t, kTabs[t].cards[c].group, kTabs[t].cards[c].options[o].label};
+        for (const SearchEntry& e : kAimEntries) entries[count++] = e;
+        for (const SearchEntry& e : kMiscEntries) entries[count++] = e;
         for (const SearchEntry& e : kConfigEntries) entries[count++] = e;
     }
     return {entries, static_cast<size_t>(count)};

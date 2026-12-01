@@ -58,11 +58,14 @@ const float kRadar[] = {O, 12, 12, 8.5f, O, 12, 12, 4, M, 12, 12, L, 18, 6, M, 1
 const float kSliders[] = {M, 4, 7, L, 11, 7, M, 15, 7, L, 20, 7, M, 4, 12, L, 7, 12, M, 11, 12, L, 20, 12, M, 4, 17, L, 13, 17, M, 17, 17, L, 20, 17,
                           O, 13, 7, 2, O, 9, 12, 2, O, 15, 17, 2, E};
 const float kBiohazard[] = {O, 12, 8.3f, 3.6f, O, 8.2f, 15, 3.6f, O, 15.8f, 15, 3.6f, O, 12, 12.8f, 1.2f, E};
+const float kCrosshair[] = {O, 12, 12, 7, O, 12, 12, 1.5f,
+                             M, 12, 2.5f, L, 12, 4.5f, M, 12, 19.5f, L, 12, 21.5f,
+                             M, 2.5f, 12, L, 4.5f, 12, M, 19.5f, 12, L, 21.5f, 12, E};
 
 const float* const kIcons[] = {
     kPerson, kEye, kFlask, kWarning, kList, kLayers, kSearch, kChevronDown, kChevronUp, kCheck, kClose, kPlus, kMinus,
     kSave, kFolder, kPencil, kCopy, kTrash, kImport, kExport, kLogo, kPlatform, kLogout, kInfo, kInbox, kRefresh,
-    kCube, kGlobe, kRadar, kSliders, kBiohazard,
+    kCube, kGlobe, kRadar, kSliders, kBiohazard, kCrosshair,
 };
 static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == static_cast<size_t>(Icon::Count_), "Icon-Tabelle unvollständig");
 

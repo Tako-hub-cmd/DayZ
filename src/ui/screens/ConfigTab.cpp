@@ -175,11 +175,9 @@ void ConfigTab::slots(Ui& ui, AppState& state, const ImRect& r, Action& action) 
     if (focused && ui.focus.keyboard()) ui.ring(listArea, ui.px(t.radiusControl));
 }
 
-void ConfigTab::settings(Ui& ui, AppState& state, const ImRect& r) {
+void ConfigTab::profile(Ui& ui, AppState& state, const ImRect& r) {
     const theme::Tokens& t = ui.t;
-    cfg::Prefs& p = state.prefs;
-    const float gap = ui.px(t.gap), row = ui.px(t.rowHeight);
-    bool changed = false;
+    const float row = ui.px(t.rowHeight);
 
     // ---- Profilblock
     const std::span<const data::Stat> stats = state.data->stats();
@@ -208,69 +206,6 @@ void ConfigTab::settings(Ui& ui, AppState& state, const ImRect& r) {
         card.body.rows = 1;
         for (int i = 0; i < statRows; ++i) valueRow(ui, card.body, tr(stats[static_cast<size_t>(i)].label), stats[static_cast<size_t>(i)].value, true);
     }
-
-    // ---- Einstellungen
-    const float y2 = r.Min.y + h1 + gap, h2 = Card::height(ui, row * 7);
-    {
-        const ImRect rect(r.Min.x, y2, r.Max.x, y2 + h2);
-        if (ui.hovering(rect)) state.group[kConfigTab] = S::GroupSettings;
-        Card card(ui, rect, tr(S::CardSettings));
-        Column& c = card.body;
-        const char* languages[2] = {"Deutsch", "English"};
-        const char* scales[4] = {tr(S::ScaleAuto), "100 %", "125 %", "150 %"};
-        const char* backends[2] = {"Direct3D 11", "Direct3D 12"};
-        RowOpts motion;
-        motion.hint = tr(S::ReduceMotionHint);
-        RowOpts grain;
-        grain.disabled = p.highContrast;
-        changed |= dropdownRow(ui, c, rowId(kConfigTab, S::Language), tr(S::Language), languages, p.language);
-        changed |= dropdownRow(ui, c, rowId(kConfigTab, S::Scaling), tr(S::Scaling), scales, p.scale);
-        changed |= toggleRow(ui, c, rowId(kConfigTab, S::ReduceMotion), tr(S::ReduceMotion), p.reduceMotion, motion);
-        changed |= toggleRow(ui, c, rowId(kConfigTab, S::HighContrast), tr(S::HighContrast), p.highContrast);
-        changed |= toggleRow(ui, c, rowId(kConfigTab, S::Grain), tr(S::Grain), p.grain, grain);
-        changed |= dropdownRow(ui, c, rowId(kConfigTab, S::Backend), tr(S::Backend), backends, p.backend);
-        changed |= numberRow(ui, c, rowId(kConfigTab, S::FrameLimit), tr(S::FrameLimit), p.fpsLimit, 30.0f, 240.0f, 10.0f, "fps", 0);
-    }
-
-    // ---- Hotkeys: Klick oder Enter, dann die neue Taste drücken. Esc bricht ab.
-    {
-        const ImRect rect(r.Min.x, y2 + h2 + gap, r.Max.x, r.Max.y);
-        if (ui.hovering(rect)) state.group[kConfigTab] = S::GroupHotkeys;
-        Card card(ui, rect, tr(S::CardHotkeys));
-        Column& c = card.body;
-        static const S labels[cfg::kHotkeys] = {S::HotkeySearch, S::HotkeyNext, S::HotkeyPrev, S::HotkeyMotion};
-        for (int i = 0; i < cfg::kHotkeys; ++i) {
-            const ImGuiID id = rowId(kConfigTab, labels[i]);
-            const Row line = formRow(ui, c, id, tr(labels[i]));
-            const bool active = capture_ == i;
-            const ImRect field = line.control(ui.px(120), ui.px(22));
-            if (Button(ui, id).draw(field, active ? tr(S::PressKey) : p.hotkeys[i].c_str()) && !active) {
-                capture_ = i;
-                continue;
-            }
-            if (!active) continue;
-            ui.stroke(field, t.text, ui.px(t.radiusControl));
-            if (ui.layers.open(ui.id(7, id))) {
-                capture_ = -1;
-                continue;
-            }
-            for (int k = ImGuiKey_Tab; k < ImGuiKey_GamepadStart; ++k) {
-                const ImGuiKey key = static_cast<ImGuiKey>(k);
-                if (key == ImGuiKey_Escape || key == ImGuiKey_Enter || key == ImGuiKey_Space || (key >= ImGuiKey_LeftCtrl && key <= ImGuiKey_RightSuper)) continue;
-                if (!ImGui::IsKeyPressed(key, false)) continue;
-                p.hotkeys[i] = ImGui::GetKeyName(key);
-                capture_ = -1;
-                break;
-            }
-        }
-        if (c.remaining() >= ui.px(40)) {
-            char text[96];
-            std::snprintf(text, sizeof(text), "%s \xC2\xB7 %s \xC2\xB7 %.1f ms", state.services->adapterName(), tr(state.services->softwareRenderer() ? S::ModeSoftware : S::ModeHardware),
-                          static_cast<double>(state.services->frameMs()));
-            ui.textIn(ImRect(c.r.Min.x, c.r.Max.y - ui.px(20), c.r.Max.x, c.r.Max.y), Align::Left, t.textMuted, Font::Small, text);
-        }
-    }
-    if (changed) state.services->prefsChanged();
 }
 
 void ConfigTab::modals(Ui& ui, AppState& state) {
@@ -352,11 +287,25 @@ void ConfigTab::modals(Ui& ui, AppState& state) {
 
 void ConfigTab::draw(Ui& ui, AppState& state, const ImRect& area) {
     cfg::SlotStore& store = *state.slots;
-    const float gap = ui.px(ui.t.gap);
+    const theme::Tokens& t = ui.t;
+    const float gap = ui.px(t.gap);
+    const float row = ui.px(t.rowHeight);
     const float leftW = ImFloor((area.GetWidth() - gap) * 0.56f);
+    const float dateiH = Card::height(ui, row);
     Action action = Action::None;
-    slots(ui, state, ImRect(area.Min.x, area.Min.y, area.Min.x + leftW, area.Max.y), action);
-    settings(ui, state, ImRect(area.Min.x + leftW + gap, area.Min.y, area.Max.x, area.Max.y));
+    // Linke Spalte: Slots oben, Datei-Karte unten.
+    slots(ui, state, ImRect(area.Min.x, area.Min.y, area.Min.x + leftW, area.Max.y - dateiH - gap), action);
+    {
+        const ImRect rect(area.Min.x, area.Max.y - dateiH, area.Min.x + leftW, area.Max.y);
+        if (ui.hovering(rect)) state.group[kConfigTab] = S::GroupFile;
+        Card card(ui, rect, tr(S::CardFile));
+        const ImGuiID btnId = ui.id("cfg.openProfile");
+        const Row line = formRow(ui, card.body, btnId, tr(S::OpenProfile));
+        if (Button(ui, btnId).draw(line.control(ui.px(120), ui.px(22)), tr(S::OpenProfile)))
+            state.services->openJsonDialog();
+    }
+    // Rechte Spalte: Profilblock.
+    profile(ui, state, ImRect(area.Min.x + leftW + gap, area.Min.y, area.Max.x, area.Max.y));
 
     // Name vor den Modals sichern: Löschen und Umbenennen bauen die Slot-Liste neu auf.
     const std::vector<cfg::SlotInfo>& list = store.slots();

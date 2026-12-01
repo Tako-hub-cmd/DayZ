@@ -166,7 +166,7 @@ void Shell::hotkeys(Ui& ui, AppState& state) {
     const ImGuiIO& io = ImGui::GetIO();
     const ImGuiID searchId = ui.id("search");
     if (io.KeyCtrl && ui.key(ImGuiKey_K, false)) ui.focus.set(searchId, true);
-    if (ui.typing() || ui.layers.any() || config_.capturing() || io.KeyCtrl || io.KeyAlt) return;
+    if (ui.typing() || ui.layers.any() || config_.capturing() || aim_.capturing() || misc_.capturing() || io.KeyCtrl || io.KeyAlt) return;
     for (int i = 0; i < cfg::kHotkeys; ++i) {
         const ImGuiKey key = keyFromName(state.prefs.hotkeys[i].c_str());
         if (key == ImGuiKey_None || !ImGui::IsKeyPressed(key, false)) continue;
@@ -240,7 +240,12 @@ void Shell::draw(Ui& ui, AppState& state) {
     const ImRect grid(body.Min.x, body.Min.y, body.Max.x - panelW - gap, body.Max.y);
     const ImRect panel(body.Max.x - panelW, body.Min.y, body.Max.x, body.Max.y);
 
-    if (state.tab == static_cast<int>(Tab::Config))
+    // Acht Icon-Tabs
+    if (state.tab == static_cast<int>(Tab::Aim))
+        aim_.draw(ui, state, grid);
+    else if (state.tab == static_cast<int>(Tab::Misc))
+        misc_.draw(ui, state, grid);
+    else if (state.tab == static_cast<int>(Tab::Config))
         config_.draw(ui, state, grid);
     else
         drawOptionCards(ui, state, grid);

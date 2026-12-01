@@ -48,6 +48,8 @@ add_executable(AnalyseOverlay WIN32
     src/ui/controls/Containers.cpp
     src/ui/screens/Shell.cpp
     src/ui/screens/PreviewPanel.cpp
+    src/ui/screens/AimTab.cpp
+    src/ui/screens/MiscTab.cpp
     src/ui/screens/ConfigTab.cpp
     res/app.manifest
 )

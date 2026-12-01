@@ -21,8 +21,8 @@ public:
     virtual void prefsChanged() = 0;  // Sprache, Theme, Skalierung oder Backend neu anwenden
 };
 
-// Die sechs Tabs, 1:1 zu den Icon-Tabs der Topbar.
-enum class Tab : int { Players = 0, Infected, Loot, World, Radar, Config, Count_ };
+// Die acht Tabs, 1:1 zu den Icon-Tabs der Topbar.
+enum class Tab : int { Players = 0, Infected, Loot, World, Aim, Radar, Misc, Config, Count_ };
 inline constexpr int kTabCount = static_cast<int>(Tab::Count_);
 
 struct Notice {
