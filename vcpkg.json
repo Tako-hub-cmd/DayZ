@@ -1,0 +1,13 @@
+{
+  "name": "analyse-overlay",
+  "version-string": "0.9.3",
+  "builtin-baseline": "28e5bf83bbb7b48c379731f2d5b379b11f87dcc4",
+  "dependencies": [
+    {
+      "name": "imgui",
+      "features": ["docking-experimental", "dx11-binding", "dx12-binding", "win32-binding", "freetype"]
+    },
+    "nlohmann-json",
+    "cgltf"
+  ]
+}

@@ -1,0 +1,96 @@
+#include "assets/Icons.h"
+
+namespace assets {
+namespace {
+
+// Befehle: M x y | L x y | C x1 y1 x2 y2 x y | O cx cy r (Kreis) | Z (schließen) | E (Ende)
+constexpr float M = -1, L = -2, C = -3, O = -4, Z = -5, E = -6;
+
+const float kPerson[] = {O, 12, 7.5f, 3.5f, M, 5, 20.5f, L, 5, 19, C, 5, 16.2f, 7.2f, 14, 10, 14, L, 14, 14,
+                         C, 16.8f, 14, 19, 16.2f, 19, 19, L, 19, 20.5f, E};
+const float kEye[] = {M, 2.5f, 12, C, 5, 7.5f, 8, 6, 12, 6, C, 16, 6, 19, 7.5f, 21.5f, 12,
+                      C, 19, 16.5f, 16, 18, 12, 18, C, 8, 18, 5, 16.5f, 2.5f, 12, Z, O, 12, 12, 3, E};
+const float kFlask[] = {M, 9, 3.5f, L, 15, 3.5f, M, 10, 3.5f, L, 10, 9, L, 5.3f, 17.4f,
+                        C, 4.6f, 18.8f, 5.6f, 20.5f, 7, 20.5f, L, 17, 20.5f,
+                        C, 18.4f, 20.5f, 19.4f, 18.8f, 18.7f, 17.4f, L, 14, 9, L, 14, 3.5f,
+                        M, 7.8f, 15, L, 16.2f, 15, E};
+const float kWarning[] = {M, 12, 4, L, 21, 19.5f, L, 3, 19.5f, Z, M, 12, 10, L, 12, 14.5f, M, 12, 16.8f, L, 12, 17.6f, E};
+const float kList[] = {M, 9, 6.5f, L, 20, 6.5f, M, 9, 12, L, 20, 12, M, 9, 17.5f, L, 20, 17.5f,
+                       M, 4, 6.5f, L, 5.5f, 6.5f, M, 4, 12, L, 5.5f, 12, M, 4, 17.5f, L, 5.5f, 17.5f, E};
+const float kLayers[] = {M, 12, 3.5f, L, 20.5f, 8, L, 12, 12.5f, L, 3.5f, 8, Z,
+                         M, 3.5f, 12.3f, L, 12, 16.8f, L, 20.5f, 12.3f, M, 3.5f, 16.5f, L, 12, 21, L, 20.5f, 16.5f, E};
+const float kSearch[] = {O, 11, 11, 6.5f, M, 16, 16, L, 20.5f, 20.5f, E};
+const float kChevronDown[] = {M, 6, 9, L, 12, 15, L, 18, 9, E};
+const float kChevronUp[] = {M, 6, 15, L, 12, 9, L, 18, 15, E};
+const float kCheck[] = {M, 5, 12.5f, L, 9.5f, 17, L, 19, 7, E};
+const float kClose[] = {M, 6, 6, L, 18, 18, M, 18, 6, L, 6, 18, E};
+const float kPlus[] = {M, 12, 5, L, 12, 19, M, 5, 12, L, 19, 12, E};
+const float kMinus[] = {M, 5, 12, L, 19, 12, E};
+const float kSave[] = {M, 4.5f, 4.5f, L, 16.5f, 4.5f, L, 19.5f, 7.5f, L, 19.5f, 19.5f, L, 4.5f, 19.5f, Z,
+                       M, 8, 4.5f, L, 8, 9, L, 15, 9, L, 15, 4.5f, M, 8, 19.5f, L, 8, 14, L, 16, 14, L, 16, 19.5f, E};
+const float kFolder[] = {M, 3.5f, 6, L, 10, 6, L, 12, 8.5f, L, 20.5f, 8.5f, L, 20.5f, 18.5f, L, 3.5f, 18.5f, Z, E};
+const float kPencil[] = {M, 4.5f, 19.5f, L, 5.5f, 15, L, 15.5f, 5, L, 19, 8.5f, L, 9, 18.5f, Z, M, 13.5f, 7, L, 17, 10.5f, E};
+const float kCopy[] = {M, 9, 9, L, 19.5f, 9, L, 19.5f, 19.5f, L, 9, 19.5f, Z,
+                       M, 15, 9, L, 15, 4.5f, L, 4.5f, 4.5f, L, 4.5f, 15, L, 9, 15, E};
+const float kTrash[] = {M, 4.5f, 7, L, 19.5f, 7, M, 9.5f, 7, L, 9.5f, 4.5f, L, 14.5f, 4.5f, L, 14.5f, 7,
+                        M, 6.5f, 7, L, 7.5f, 19.5f, L, 16.5f, 19.5f, L, 17.5f, 7,
+                        M, 10, 10.5f, L, 10, 16, M, 14, 10.5f, L, 14, 16, E};
+const float kImport[] = {M, 12, 4, L, 12, 14, M, 8, 10.5f, L, 12, 14.5f, L, 16, 10.5f,
+                         M, 4.5f, 16, L, 4.5f, 19.5f, L, 19.5f, 19.5f, L, 19.5f, 16, E};
+const float kExport[] = {M, 12, 15, L, 12, 4.5f, M, 8, 8.5f, L, 12, 4.5f, L, 16, 8.5f,
+                         M, 4.5f, 16, L, 4.5f, 19.5f, L, 19.5f, 19.5f, L, 19.5f, 16, E};
+const float kLogo[] = {O, 12, 12, 6, M, 12, 2, L, 12, 7, M, 12, 17, L, 12, 22, M, 2, 12, L, 7, 12, M, 17, 12, L, 22, 12, E};
+const float kPlatform[] = {M, 7, 6.5f, L, 17, 6.5f, C, 19, 6.5f, 20.5f, 8, 20.5f, 10, L, 20.5f, 14,
+                           C, 20.5f, 16, 19, 17.5f, 17, 17.5f, L, 7, 17.5f, C, 5, 17.5f, 3.5f, 16, 3.5f, 14,
+                           L, 3.5f, 10, C, 3.5f, 8, 5, 6.5f, 7, 6.5f, Z,
+                           M, 8, 10.5f, L, 8, 13.5f, M, 6.5f, 12, L, 9.5f, 12, M, 14.8f, 11, L, 16, 11, M, 16.8f, 13, L, 18, 13, E};
+const float kLogout[] = {M, 10, 4.5f, L, 4.5f, 4.5f, L, 4.5f, 19.5f, L, 10, 19.5f, M, 9, 12, L, 20, 12, M, 16, 8, L, 20, 12, L, 16, 16, E};
+const float kInfo[] = {O, 12, 12, 8.5f, M, 12, 11, L, 12, 16.5f, M, 12, 7.4f, L, 12, 8.4f, E};
+const float kInbox[] = {M, 4, 13, L, 7, 5.5f, L, 17, 5.5f, L, 20, 13, L, 20, 18.5f, L, 4, 18.5f, Z,
+                        M, 4, 13, L, 9, 13, L, 10, 15.5f, L, 14, 15.5f, L, 15, 13, L, 20, 13, E};
+const float kRefresh[] = {M, 19.5f, 12, C, 19.5f, 16.1f, 16.1f, 19.5f, 12, 19.5f, C, 7.9f, 19.5f, 4.5f, 16.1f, 4.5f, 12,
+                          C, 4.5f, 7.9f, 7.9f, 4.5f, 12, 4.5f, C, 14.6f, 4.5f, 16.9f, 5.8f, 18.2f, 7.8f,
+                          M, 18.5f, 4, L, 18.5f, 8, L, 14.5f, 8, E};
+
+const float* const kIcons[] = {
+    kPerson, kEye, kFlask, kWarning, kList, kLayers, kSearch, kChevronDown, kChevronUp, kCheck, kClose, kPlus, kMinus,
+    kSave, kFolder, kPencil, kCopy, kTrash, kImport, kExport, kLogo, kPlatform, kLogout, kInfo, kInbox, kRefresh,
+};
+static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == static_cast<size_t>(Icon::Count_), "Icon-Tabelle unvollständig");
+
+}  // namespace
+
+void drawIcon(ImDrawList* dl, Icon icon, ImVec2 o, float size, ImU32 color, float stroke) {
+    const float* d = kIcons[static_cast<int>(icon)];
+    const float k = size / 24.0f;
+    auto pt = [&](float x, float y) { return ImVec2(o.x + x * k, o.y + y * k); };
+    bool open = false;
+    for (;;) {
+        const float op = *d++;
+        if (op == M) {
+            if (open) dl->PathStroke(color, ImDrawFlags_None, stroke);
+            dl->PathLineTo(pt(d[0], d[1]));
+            d += 2;
+            open = true;
+        } else if (op == L) {
+            dl->PathLineTo(pt(d[0], d[1]));
+            d += 2;
+        } else if (op == C) {
+            dl->PathBezierCubicCurveTo(pt(d[0], d[1]), pt(d[2], d[3]), pt(d[4], d[5]));
+            d += 6;
+        } else if (op == O) {
+            if (open) dl->PathStroke(color, ImDrawFlags_None, stroke);
+            open = false;
+            dl->AddCircle(pt(d[0], d[1]), d[2] * k, color, 0, stroke);
+            d += 3;
+        } else if (op == Z) {
+            dl->PathStroke(color, ImDrawFlags_Closed, stroke);
+            open = false;
+        } else {
+            if (open) dl->PathStroke(color, ImDrawFlags_None, stroke);
+            break;
+        }
+    }
+}
+
+}  // namespace assets

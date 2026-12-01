@@ -1,0 +1,30 @@
+{
+  "name": "Hochkontrast",
+  "colors": {
+    "base": "#000000",
+    "card": "#000000",
+    "cardHigh": "#1A1A1A",
+    "hairline": "#8A8A8A",
+    "hairlineActive": "#FFFFFF",
+    "text": "#FFFFFF",
+    "textMuted": "#D0D0D0",
+    "textDisabled": "#8A8A8A",
+    "accent": "#8FB4FF",
+    "accentMuted": "#24407A",
+    "warning": "#FFD166",
+    "success": "#7BE0A8",
+    "focusRing": "#FFFFFF",
+    "onAccent": "#000000",
+    "scrim": "#000000D8",
+    "viewportBg": "#000000",
+    "modelBase": "#5A5A5A",
+    "modelRim": "#FFFFFF",
+    "gridLine": "#6A6A6A",
+    "skeleton": "#FFFFFF"
+  },
+  "metrics": {
+    "grainOpacity": 0,
+    "focusRingWidth": 3,
+    "vignette": 0
+  }
+}

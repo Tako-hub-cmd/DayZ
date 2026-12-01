@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "esp": {
+    "boxes": true,
+    "filled": true,
+    "corner": 0,
+    "maxDistance": 820,
+    "lootCategories": 37
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "version": 3,
+  "esp": { "boxes": true, "distance": 5000 }
+}

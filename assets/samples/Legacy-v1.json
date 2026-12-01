@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "boxes": true,
+  "filled": false,
+  "corner": "cut",
+  "distance": 600,
+  "skeleton": true,
+  "healthBar": true,
+  "nameBar": false,
+  "weapon": true,
+  "loot": 7
+}

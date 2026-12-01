@@ -1,0 +1,92 @@
+# Analyse-Overlay – UI-Schicht
+
+Frontend eines Desktop-Overlays in C++20: Fenster, Renderer, Design-System, eigene Control-Bibliothek,
+Layout, Ansichten, 3D-Viewport, Tastaturpfad und Konfigurationsdateien.
+
+**Nicht enthalten:** Datenquelle, Netzwerk, Anmeldung, Update-Mechanik. Die UI läuft ausschließlich mit
+`stub::StubProvider`, der feste Werte liefert. Es gibt keinen Code, der ein Spiel oder einen fremden Prozess liest.
+
+## Voraussetzungen
+
+| Werkzeug | Version |
+| --- | --- |
+| Visual Studio 2022 | 17.10 oder neuer, Workload „Desktopentwicklung mit C++" |
+| Windows SDK | 10.0.26100 |
+| CMake | 3.28 oder neuer |
+| vcpkg | beliebig aktuell, `VCPKG_ROOT` gesetzt |
+
+Abhängigkeiten kommen im Manifest-Modus aus `vcpkg.json`. Die `builtin-baseline` nagelt alle Versionen fest:
+
+| Paket | Version an der Baseline | Zweck |
+| --- | --- | --- |
+| imgui (docking, dx11, dx12, win32, freetype) | 1.93.0 | Zeichenlisten, Eingabe, Font-Atlas mit dynamischem Glyph-Laden |
+| freetype | über imgui | Rasterizer, leichtes Hinting |
+| nlohmann-json | 3.12.0 | Theme und Konfiguration |
+| cgltf | 1.15 | GLB-Lader für das Viewport-Modell |
+
+## Bauen
+
+```bat
+cmake --preset msvc-x64
+cmake --build --preset release
+build\Release\AnalyseOverlay.exe
+```
+
+Release baut mit `/O2 /fp:fast /MT`, LTCG und PDB. Die Assets werden neben die EXE kopiert (`assets/`).
+Einstellungen und Slots liegen unter `%APPDATA%\AnalyseOverlay`.
+
+## Projektbaum
+
+```
+CMakeLists.txt  CMakePresets.json  vcpkg.json  res/app.manifest
+assets/
+  fonts/      Inter (Regular, SemiBold), JetBrains Mono, jeweils mit OFL-Lizenz
+  models/     operator.glb, erzeugt von tools/make_model.py
+  theme/      default.json, high_contrast.json
+  samples/    alte, defekte und schemawidrige Konfigurationen zum Importieren
+docs/SPEC.md  Tokens, Maße, Verhalten und Grenzwerte je Ansicht
+src/
+  core/       Math.h, Strings.h/.cpp, Strings.def (alle Texte, Deutsch und Englisch)
+  theme/      Tokens.h, Theme.cpp (eingebaute Werte, JSON-Lader, Kontrast)
+  data/       IDataProvider.h (Schnittstelle)
+  stub/       StubProvider (einzige Implementierung, feste Werte)
+  config/     Config.h/.cpp (versioniertes JSON, Schema-Prüfung, Migration, Slots)
+  assets/     Icons (Vektordefinitionen), Effects (Atlas-Sprites), Fonts, Model
+  platform/   Window (Win32, DPI, Dateidialoge, Bildratenbegrenzer)
+  render/     IRenderer.h, Scene, Composition, Dx11Renderer, Dx12Renderer
+  ui/         Ui (Kern), TextEdit, Layout, AppState
+    controls/ Controls.h und je Gruppe eine .cpp
+    screens/  Shell, ESP, Radar, Builder, Profil, Anmeldung, System, Liste, Bausteine
+  app/        App (verdrahtet die Schichten)
+tests/snapshot/  Headless-Prüfung der UI-Schicht mit Software-Rasterizer
+tools/make_model.py
+```
+
+Schichtregeln: `ui/` bindet weder `windows.h` noch Direct3D ein und spricht mit dem Renderer nur über
+`render/IRenderer.h`, mit den Daten nur über `data/IDataProvider.h`.
+
+## Bedienung
+
+| Taste | Wirkung |
+| --- | --- |
+| Tab / Umschalt+Tab | Fokus weiter und zurück, innerhalb der obersten Ebene |
+| Leertaste / Enter | auslösen; im Zahlenfeld Direkteingabe öffnen |
+| Pfeiltasten | Wert ändern, Tab wechseln, in Listen bewegen, Viewport drehen |
+| Esc | innerste Ebene schließen: Direkteingabe, Dropdown, Modal; ohne Ebene Fokus lösen |
+| Strg+K | Suchfeld |
+| F5 (Ansicht System) | Theme-JSON neu laden |
+
+Theme tauschen ohne Neubau: `assets/theme/default.json` neben der EXE ändern, dann F5 in der Ansicht System.
+
+## Prüfstand
+
+`tests/snapshot` baut die UI-Schicht ohne Windows und zeichnet sie mit einem Software-Rasterizer. Der Lauf
+prüft Tab-Reihenfolge, Esc-Ebenen, Schema und Migration, Kontraste, Allokationen und CPU-Zeit und schreibt
+Bilder aller Ansichten. Beispiele liegen in `docs/snapshots/`.
+
+```sh
+cmake -S tests/snapshot -B build-snapshot -DIMGUI_DIR=<imgui> -DJSON_INCLUDE_DIR=<dir> -DCGLTF_INCLUDE_DIR=<dir>
+cmake --build build-snapshot && ./build-snapshot/ui_snapshot assets snapshots
+```
+
+Was der Prüfstand nicht abdeckt, steht in `docs/SPEC.md` unter „Prüfstand und offene Punkte".
