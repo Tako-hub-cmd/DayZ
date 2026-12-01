@@ -1,7 +1,7 @@
 // Eigene Controls. Jedes liefert { el, update() }: el ist das DOM-Element, update() liest den Wert neu
 // aus dem Zustand. Geändert wird ausschließlich über ctx.set(...), nie am Zustand vorbei.
 import { clamp, h } from './dom.js';
-import { t } from './i18n.js';
+import { currentLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import { ACCENT_PRESETS } from './theme.js';
 
@@ -286,6 +286,10 @@ export const keyName = (event) => {
     return { Control: 'Ctrl', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' }[event.key] ?? event.key;
 };
 
+// Anzeige einer Taste: auf Deutsch so, wie sie auf deutschen Tastaturen beschriftet ist. Gespeichert wird der Name.
+const GERMAN_KEYS = { Insert: 'Einfg', Delete: 'Entf', Home: 'Pos1', End: 'Ende', PageUp: 'Bild↑', PageDown: 'Bild↓', Space: 'Leertaste', Ctrl: 'Strg', Pause: 'Pause', ScrollLock: 'Rollen' };
+export const keyLabel = (name) => (currentLanguage() === 'de' ? GERMAN_KEYS[name] ?? name : name) ?? '';
+
 let capturing = null;
 export const isCapturing = () => capturing !== null;
 
@@ -326,7 +330,7 @@ export function keyControl(ctx, row) {
     const api = {
         el,
         update(disabled) {
-            if (capturing !== el) el.textContent = ctx.get(row) ?? '';
+            if (capturing !== el) el.textContent = keyLabel(ctx.get(row));
             el.disabled = disabled;
         },
     };

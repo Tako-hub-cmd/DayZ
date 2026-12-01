@@ -160,6 +160,7 @@ struct Prefs {
     std::string overlayKey = "Insert";
     std::string clickThroughKey = "F9";
     std::string panicKey = "F12";
+    std::string quitKey = "End";  // beendet das Overlay ganz (global)
     int monitor = 0;              // 0 = Primärmonitor
     bool statsOverlay = true;
     bool entityCounter = false;

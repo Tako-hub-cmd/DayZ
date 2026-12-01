@@ -531,6 +531,7 @@ LoadResult parsePrefs(const std::string& text, Prefs& out) {
     if (!str("overlayKey", p.overlayKey, 24)) return fail(LoadStatus::Invalid, "overlayKey");
     if (!str("clickThroughKey", p.clickThroughKey, 24)) return fail(LoadStatus::Invalid, "clickThroughKey");
     if (!str("panicKey", p.panicKey, 24)) return fail(LoadStatus::Invalid, "panicKey");
+    if (!str("quitKey", p.quitKey, 24)) return fail(LoadStatus::Invalid, "quitKey");
     if (!integer("monitor", p.monitor, 0, 7)) return fail(LoadStatus::Invalid, "monitor");
     if (!boolean("statsOverlay", p.statsOverlay)) return fail(LoadStatus::Invalid, "statsOverlay");
     if (!boolean("entityCounter", p.entityCounter)) return fail(LoadStatus::Invalid, "entityCounter");
@@ -571,7 +572,7 @@ std::string serializePrefs(const Prefs& p) {
                     {"backend", p.backend},           {"fpsLimit", static_cast<int>(p.fpsLimit)},
                     {"windowX", p.windowX},           {"windowY", p.windowY},     {"windowW", p.windowW},
                     {"windowH", p.windowH},           {"windowMaximized", p.windowMaximized}, {"activeSlot", p.activeSlot},
-                    {"overlayKey", p.overlayKey},     {"clickThroughKey", p.clickThroughKey}, {"panicKey", p.panicKey},
+                    {"overlayKey", p.overlayKey},     {"clickThroughKey", p.clickThroughKey}, {"panicKey", p.panicKey}, {"quitKey", p.quitKey},
                     {"monitor", p.monitor},           {"statsOverlay", p.statsOverlay},       {"entityCounter", p.entityCounter},
                     {"debugView", p.debugView},       {"notifications", p.notifications},     {"colorScheme", p.colorScheme}};
     j["hotkeys"] = json::array();

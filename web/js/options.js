@@ -128,7 +128,7 @@ export const TABS = [
         id: 'misc', name: 'TabMisc', preview: null, columns: 3,
         cards: [
             { title: 'CardOverlay', group: 'GroupOverlay', col: 0, rows: [
-                key('OverlayToggle', 'overlayKey'), key('ClickThrough', 'clickThroughKey'), key('PanicKey', 'panicKey'),
+                key('OverlayToggle', 'overlayKey'), key('QuitKey', 'quitKey'), key('ClickThrough', 'clickThroughKey'), key('PanicKey', 'panicKey'),
                 { kind: 'number', label: 'Monitor', path: 'monitor', min: 0, max: 7, step: 1 },
             ].map(prefs) },
             { title: 'CardAnzeige', group: 'GroupAnzeige', col: 0, rows: [

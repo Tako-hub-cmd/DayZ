@@ -18,3 +18,4 @@ export function t(id) {
 }
 
 export const missingStrings = () => [...missing];
+export const currentLanguage = () => language;

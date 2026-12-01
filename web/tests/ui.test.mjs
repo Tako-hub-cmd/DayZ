@@ -549,6 +549,34 @@ test('Verbindungen: jede Option hat ihr Gegenstück im Host (Pfad, Typ, Bereich)
     assert.deepEqual(problems, []);
 });
 
+test('Taste Ende beendet das Overlay: einstellbar unter Misc, angezeigt im Anmeldeschirm und in der Fußzeile', async () => {
+    const gate = await open({ signedOut: true });
+    await gate.waitForFunction(() => window.nexus?.ready === true);
+    await settle(gate, 300);
+    assert.match(await gate.textContent('.login-keys'), /Insert show\/hide·End quits the overlay/);
+    await gate.click('.login-lang [aria-label="Deutsch"]');
+    assert.match(await gate.textContent('.login-keys'), /Einfg ein\/aus·Ende beendet das Overlay/, 'deutsche Tastenbeschriftung');
+    await gate.close();
+
+    const page = await open();
+    await page.click('#tabs [data-tab="misc"]');
+    await settle(page, 200);
+    assert.equal(await page.textContent('[data-row="quitKey"] .keybind'), 'End');
+    assert.equal(await page.textContent('#win .foot-quit'), 'End');
+    await page.focus('#search');
+    await page.keyboard.press('End');
+    assert.ok(!(await page.evaluate(() => window.nexus.sent.some((m) => m.type === 'quit'))), 'beim Tippen bewegt Ende nur den Cursor');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('End');
+    assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'quit' }, 'Ende beendet ohne Rückfrage');
+    // Umbelegen auf F10: die Einstellung geht an den Host, die Fußzeile folgt.
+    await page.click('[data-row="quitKey"] .keybind');
+    await page.keyboard.press('F10');
+    assert.deepEqual(await page.evaluate(() => window.nexus.sent.at(-1)), { type: 'set', store: 'prefs', path: 'quitKey', value: 'F10' });
+    assert.equal(await page.textContent('#win .foot-quit'), 'F10');
+    await page.close();
+});
+
 test('Im Host fängt das Fenster nur dort Klicks ab, wo die Oberfläche etwas zeigt (Browser und Desktop bleiben bedienbar)', async () => {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     page.on('pageerror', (e) => errors.push(String(e)));

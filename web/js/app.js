@@ -1,6 +1,6 @@
 // Einstieg der Oberfläche: Kopfleiste oben, verschiebbares Tab-Fenster in der Mitte, Verbindung zum Host.
 import { createBridge } from './bridge.js';
-import { accentControl, button, chipsControl, closePopover, colorControl, dropdownControl, isCapturing, keyControl, keyName, masterControl, numberControl, popoverOpen,
+import { accentControl, button, chipsControl, closePopover, colorControl, dropdownControl, isCapturing, keyControl, keyLabel, keyName, masterControl, numberControl, popoverOpen,
     segmentsControl, sliderControl, textControl, toggleControl } from './controls.js';
 import { clamp, h } from './dom.js';
 import { missingStrings, setLanguage, t } from './i18n.js';
@@ -291,7 +291,8 @@ function renderWindow() {
             h('button', { class: 'icon-btn', type: 'button', title: t('WindowHide'), 'aria-label': t('WindowHide'), html: icon('close', 16), onclick: () => setVisible(false) }),
             h('button', { class: 'icon-btn', type: 'button', title: t('Quit'), 'aria-label': t('Quit'), dataset: { action: 'quit' }, html: icon('power', 16), onclick: quit })),
         h('div', { class: 'win-body' }, h('div', { class: `cards cols-${tab.columns}`, dataset: { tab: tab.id } }, columns), app.preview?.el),
-        h('div', { class: 'win-foot' }, h('span', { class: 'foot-item' }, h('kbd', { class: 'foot-key' }), t('HintToggle')), h('span', { class: 'foot-item' }, t('HintDrag')),
+        h('div', { class: 'win-foot' }, h('span', { class: 'foot-item' }, h('kbd', { class: 'foot-key' }), t('HintToggle')),
+            h('span', { class: 'foot-item' }, h('kbd', { class: 'foot-quit' }), t('HintQuit')), h('span', { class: 'foot-item' }, t('HintDrag')),
             h('span', { class: 'spacer' }), h('span', { class: 'foot-sys' })));
     refresh();
     placeWindow();
@@ -303,7 +304,8 @@ function updateTitle() {
     if (!crumb) return;
     crumb.textContent = `${t(tab.name)} › ${t(app.group[tab.id])}`;
     dirty.hidden = !store.dirty;
-    win.querySelector('.foot-key').textContent = store.get('prefs', 'overlayKey');
+    win.querySelector('.foot-key').textContent = keyLabel(store.get('prefs', 'overlayKey'));
+    win.querySelector('.foot-quit').textContent = keyLabel(store.get('prefs', 'quitKey'));
     win.querySelector('.foot-sys').textContent = `${t('StatusSlot')} ${app.activeSlot || t('SlotNone')} · ${app.system.adapter} · ${app.system.frameMs.toFixed(1)} ms`;
 }
 
@@ -510,6 +512,13 @@ document.addEventListener('keydown', (event) => {
         setVisible(!app.visible);
         return;
     }
+    // Beendet das Overlay ganz, ohne Rückfrage – außer beim Tippen, wo Ende den Cursor bewegt. Im Host fängt die
+    // globale Taste das schon vorher ab.
+    if (plain && name === store.get('prefs', 'quitKey') && !event.target.matches?.('input, textarea')) {
+        event.preventDefault();
+        bridge.send({ type: 'quit' });
+        return;
+    }
     if (!app.visible || app.modal) return;
     if (event.ctrlKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -668,6 +677,9 @@ async function showLoginGate() {
             gate.querySelector('.login-body').textContent = t('LoginBody');
             gate.querySelector('.login-btn-label').textContent = t(state.failed && !state.busy ? 'LoginRetry' : 'LoginButton');
             gate.querySelector('.login-note').innerHTML = `${icon('lock', 13)}<span>${t('LoginFooter')}</span>`;
+            const keys = gate.querySelector('.login-keys');
+            keys.replaceChildren(h('kbd', {}, keyLabel(store.get('prefs', 'overlayKey') ?? 'Insert')), ` ${t('HintToggle')}`, h('span', { class: 'login-keys-sep' }, '·'),
+                h('kbd', {}, keyLabel(store.get('prefs', 'quitKey') ?? 'End')), ` ${t('HintQuit')}`);
             gate.querySelector('.login-version').textContent = app.system.version ? `Overlay · v${app.system.version}` : 'Overlay';
             lang.replaceChildren(...langButtons(app.loginLanguage ?? store.get('prefs', 'language') ?? 1, (value) => {
                 // Vor der Verbindung zum Host merken, danach direkt in die Einstellungen.

@@ -41,6 +41,7 @@ const wchar_t kVirtualHost[] = L"nexus.overlay";
 const wchar_t kStartUrl[] = L"https://nexus.overlay/web/index.html";
 const wchar_t kOrigin[] = L"https://nexus.overlay/";
 constexpr int kToggleHotkey = 1;
+constexpr int kQuitHotkey = 2;
 constexpr UINT_PTR kHideTimer = 1;
 constexpr UINT_PTR kAuthTimer = 2;  // fragt den Stand einer laufenden Anmeldung ab
 constexpr UINT kHideDelayMs = 220;  // die Oberfläche blendet in 0,2 s aus, erst danach verschwindet das Fenster
@@ -382,7 +383,10 @@ private:
         if (!session_) return;
         const cfg::Prefs& prefs = session_->prefs();
         UnregisterHotKey(hwnd_, kToggleHotkey);
-        if (const UINT vk = virtualKey(prefs.overlayKey)) RegisterHotKey(hwnd_, kToggleHotkey, MOD_NOREPEAT, vk);
+        UnregisterHotKey(hwnd_, kQuitHotkey);
+        const UINT toggle = virtualKey(prefs.overlayKey), quitKey = virtualKey(prefs.quitKey);
+        if (toggle) RegisterHotKey(hwnd_, kToggleHotkey, MOD_NOREPEAT, toggle);
+        if (quitKey && quitKey != toggle) RegisterHotKey(hwnd_, kQuitHotkey, MOD_NOREPEAT, quitKey);
         static const double kZoom[] = {1.0, 1.0, 1.25, 1.5};
         if (controller_) controller_->put_ZoomFactor(kZoom[prefs.scale >= 0 && prefs.scale <= 3 ? prefs.scale : 0]);
         placeWindow();
@@ -429,6 +433,7 @@ private:
         switch (msg) {
             case WM_HOTKEY:
                 if (wp == kToggleHotkey) show(!visible_, true);
+                if (wp == kQuitHotkey) quit();
                 return 0;
             case WM_TIMER:
                 if (wp == kHideTimer) finishHide();
@@ -442,6 +447,7 @@ private:
                 return 0;
             case WM_DESTROY:
                 UnregisterHotKey(hwnd_, kToggleHotkey);
+                UnregisterHotKey(hwnd_, kQuitHotkey);
                 KillTimer(hwnd_, kAuthTimer);
                 if (controller_) {
                     controller_->Close();

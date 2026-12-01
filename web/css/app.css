@@ -746,6 +746,9 @@ img.profile-avatar { object-fit: cover; background: var(--control); }
 .login-btn:focus-visible { outline: 2px solid rgb(255 255 255 / 0.75); outline-offset: 3px; }
 .login-status { min-height: 18px; margin: 12px 0 4px; font-size: 12px; line-height: 1.45; text-align: center; color: var(--muted); }
 .login-status.is-error { color: var(--warn); }
+.login-keys { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 4px; font-size: 11.5px; color: var(--muted); }
+.login-keys kbd { color: var(--text); }
+.login-keys-sep { margin: 0 6px; color: var(--faint); }
 .login-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
 .login-note { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--faint); }
 .login-note .icon { flex: none; }
